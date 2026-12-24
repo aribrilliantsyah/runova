@@ -85,7 +85,10 @@ export async function renderApp(root, params) {
   const deleteHeader = page.mine ? h("a", { class: "btn sm ghost danger", href: page.path("advanced"), "aria-label": "Hapus aplikasi" }, icon("trash-2")) : null;
   const links = h("div", { class: "links" });
   const why = h("div", { class: "appwhy", role: "status", "aria-live": "polite", hidden: true });
-  const head = h("div", { class: "ph" }, h("div", { class: "dhead" }, logoBox, h("div", {}, title, subline)), h("div", { class: "acts" }, deleteHeader));
+  const canvasLink = page.mine && page.app.project_id
+    ? h("a", { class: "btn sm", href: `#/projects/${page.app.project_id}` }, icon("network"), "Canvas proyek")
+    : null;
+  const head = h("div", { class: "ph" }, h("div", { class: "dhead" }, logoBox, h("div", {}, title, subline)), h("div", { class: "acts" }, canvasLink, deleteHeader));
 
   const tabsEl = h(
     "div",
@@ -140,7 +143,7 @@ export async function renderApp(root, params) {
       ),
     );
     ctx.shell.setCrumb(page.mine
-      ? [["package", "Aplikasi", "/apps"], [kindLogo(app.kind, language), app.name, `/apps/${id}`]]
+      ? [app.project_id ? ["network", "Canvas proyek", `/projects/${app.project_id}`] : ["package", "Aplikasi", "/apps"], [kindLogo(app.kind, language), app.name, `/apps/${id}`]]
       : [["users", "Pengguna", "/users"], ["user", owner, `/users/${app.user_id}`], [kindLogo(app.kind, language), app.name, `/apps/${id}`]]);
   }
   page.setDomains = (list) => {

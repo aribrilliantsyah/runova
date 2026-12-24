@@ -56,7 +56,7 @@
   /* "Lainnya" bottom sheet */
   .msheet:not([hidden]){display:block;position:absolute;inset:0;z-index:30}
   .msheet .scrim{position:absolute;inset:0;background:rgba(20,20,19,.45)}
-  .mpanel{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-radius:16px 16px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px;animation:rnv-up .22s ease-out}
+  .mpanel{position:absolute;left:0;right:0;bottom:0;max-height:100%;overflow:auto;background:var(--panel);border-radius:16px 16px 0 0;padding:8px 14px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px;animation:rnv-up .22s ease-out}
   .grab{width:36px;height:4px;border-radius:2px;background:var(--line-2);margin:2px auto 2px}
   .mpanel .acct{cursor:default}
   .mpanel .acct:hover{background:none}

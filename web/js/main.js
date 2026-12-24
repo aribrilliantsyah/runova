@@ -9,6 +9,7 @@ import { closeAllDialogs } from "/assets/js/components/dialog.js";
 import { closeTerminal } from "/assets/js/components/terminal.js";
 import { renderApps } from "/assets/js/pages/apps.js";
 import { renderDeploy } from "/assets/js/pages/deploy.js";
+import { renderProjects } from "/assets/js/pages/projects.js";
 import { renderApp } from "/assets/js/pages/app.js";
 import { renderDatabases } from "/assets/js/pages/databases.js";
 import { renderDBX } from "/assets/js/pages/dbx.js";
@@ -24,16 +25,20 @@ const SESSION_ENDED = "Sesi berakhir, silakan masuk lagi";
 
 // view: which sidebar entry is current and which mobile chrome applies.
 route("/", () => {}, { redirect: DEFAULT_ROUTE });
-route("/canvas", async (root) => {
+route("/projects", renderProjects, { view: "projects", crumb: [["network", "Proyek", "/projects"]] });
+async function canvas(root, { id } = {}) {
   const page = h("section", { class: "canvas-page" });
   root.append(page);
   try {
     const { renderCanvas } = await import("/assets/js/pages/canvas.js");
-    if (page.isConnected) await renderCanvas(page);
+    if (page.isConnected) await renderCanvas(page, id);
   } catch (e) {
     page.replaceChildren(h("p", { class: "err", role: "alert" }, e.message));
   }
-}, { view: "canvas", crumb: [["network", "Canvas", "/canvas"]] });
+}
+route("/projects/:id", canvas, { view: "projects", crumb: [["network", "Proyek", "/projects"]] });
+route("/canvas", () => {}, { redirect: "/projects" });
+route("/projects/:id/deploy", renderDeploy, { view: "new", crumb: [["network", "Proyek", "/projects"], ["cloud-upload", "Deploy aplikasi"]] });
 route("/apps", renderApps, { view: "apps", crumb: [["package", "Aplikasi", "/apps"]] });
 route("/apps/:id/:tab?/:sub?", renderApp, { view: "app" });
 route("/account", renderAccount, { view: "account", crumb: [["container", "Registry", "/account"]] });

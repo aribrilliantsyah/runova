@@ -40,7 +40,7 @@ func (s *server) reserveAttempt(ctx context.Context, name, ip string) (until tim
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Username, Password string }
+	var body struct{ Username, Password, Code string }
 	if !decode(w, r, &body) {
 		return
 	}
@@ -77,6 +77,37 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	mfa, err := s.store.TOTP(ctx, u.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		serverError(w, r, err)
+		return
+	}
+	if err == nil && mfa.Enabled() {
+		if body.Code == "" {
+			writeError(w, http.StatusPreconditionRequired, "Masukkan kode dari aplikasi Authenticator")
+			return
+		}
+		if !s.totpLimit(w, r, u) {
+			return
+		}
+		step, err := s.checkTOTP(ctx, mfa, body.Code)
+		if err == nil {
+			err = s.store.UseTOTP(ctx, u.ID, mfa.Secret, step)
+		}
+		if errors.Is(err, store.ErrConflict) {
+			s.record(r, u, store.ActLoginFailed, "", "")
+			writeError(w, http.StatusUnauthorized, "Kode Authenticator salah atau sudah dipakai")
+			return
+		}
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if err := s.throttle.Reset(ctx, "totp:"+u.Username, "authenticator"); err != nil {
+			serverError(w, r, err)
+			return
+		}
+	}
 	if err := s.throttle.Reset(ctx, name, ip); err != nil {
 		serverError(w, r, err)
 		return

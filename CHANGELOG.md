@@ -4,6 +4,16 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.5.0] - 2026-12-25
+
+### Added
+- Named projects have their own Canvas with configured app-to-database links. Open it from Projects or an app's details. Deploy within a project through Source, Configuration, and Review.
+- Authenticator-based two-factor authentication is available from the account menu. Enroll with a QR code and use a six-digit code when signing in. Server operators can recover access with `runova admin reset-2fa USERNAME`.
+- **Server → Migrasi ke Docker** stages a selected PostgreSQL database in a separate PostgreSQL 18 container and volume. It takes a snapshot, verifies the copy and stops the new container. Production connections stay on the source. Any switch to the copy is a separate operation.
+
+### Fixed
+- Sidebar hover and active states use the same rounded shape and background.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
@@ -214,6 +224,7 @@ First release.
 - Users with quotas (apps, memory, CPU, databases), login limit, activity log, notifications.
 - Versioned database migrations with automatic backups.
 
+[0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/aribrilliantsyah/runova/compare/v0.3.13...v0.3.14

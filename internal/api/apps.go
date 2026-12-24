@@ -177,6 +177,9 @@ func (s *server) createApp(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if !s.canUseProject(w, r, u.ID, in.ProjectID) {
+		return
+	}
 	app, d, err := s.apps.Create(r.Context(), u, in)
 	if err != nil {
 		appError(w, r, err)

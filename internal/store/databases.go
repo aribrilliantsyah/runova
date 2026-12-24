@@ -21,23 +21,24 @@ func isForeignKey(err error) bool {
 // Database is a PostgreSQL database created for a user. Name is the full
 // PostgreSQL name, "<username>_<suffix>".
 type Database struct {
+	ProjectID *int64 `json:"project_id"`
 	ID        int64  `json:"id"`
 	UserID    int64  `json:"user_id"`
 	Name      string `json:"name"`
 	CreatedAt int64  `json:"created_at"`
 }
 
-const databaseCols = `id, user_id, name, created_at`
+const databaseCols = `id, user_id, name, created_at, project_id`
 
 func scanDatabase(r scanner) (Database, error) {
 	var d Database
-	err := r.Scan(&d.ID, &d.UserID, &d.Name, &d.CreatedAt)
+	err := r.Scan(&d.ID, &d.UserID, &d.Name, &d.CreatedAt, &d.ProjectID)
 	return d, err
 }
 
 // CreateDatabase inserts d; ErrConflict when the name is taken.
 func (s *Store) CreateDatabase(ctx context.Context, d Database) (Database, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO databases(user_id, name, created_at) VALUES(?,?,?)`, d.UserID, d.Name, d.CreatedAt)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO databases(user_id, name, created_at, project_id) VALUES(?,?,?,?)`, d.UserID, d.Name, d.CreatedAt, d.ProjectID)
 	if isUnique(err) {
 		return Database{}, ErrConflict
 	}

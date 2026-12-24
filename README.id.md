@@ -26,7 +26,8 @@
 - **Unggah hasil build, langsung jalan.** Taruh file `.jar` (Java, Kotlin, Scala, …) atau binary Linux (Go, Rust, C++, .NET, …). Runova membaca filenya, memilih runtime yang pas, lalu menjalankannya. Tanpa source code, tanpa proses build.
 - **Atau deploy Docker image.** Sebut image dari registry (publik, atau privat dengan login tersimpan), dan Runova mengunci digest-nya lalu menjalankannya dengan isolasi, kuota, deploy tanpa jeda, dan rollback yang sama. Admin memilih registry mana yang diizinkan.
 - **Domain sendiri, HTTPS sudah termasuk.** Beri aplikasi alamat seperti `billing.perusahaan.co.id`, atau biarkan tim memilih nama di bawah domain yang Anda daftarkan sekali. Sertifikat diurus otomatis.
-- **Canvas.** Lihat aplikasi dan database PostgreSQL milikmu beserta koneksi yang dikonfigurasi di Runova. Klik kartu untuk membuka detail. Posisi kartu disimpan di browser. Jika admin mengaktifkan DBX di menu Server, kamu juga bisa membuka DBX self-hosted dari canvas.
+- **Proyek dan Canvas.** Beri nama proyek, lalu tambah PostgreSQL atau deploy aplikasi melalui langkah Sumber, Konfigurasi, dan Tinjau. Buka Canvas dari proyek atau dari detail aplikasi anggota proyek. Aplikasi dan database yang belum punya proyek tersedia di halaman masing-masing. Jika admin mengaktifkan DBX, kamu bisa membuka sesi DBX untuk database milikmu dari Canvas.
+- **Authenticator (2FA).** Aktifkan dari menu akun, pindai kode QR, lalu masukkan kode enam digit. Jika kehilangan akses ke Authenticator, operator server bisa menjalankan `sudo -u runova runova admin reset-2fa USERNAME`. Reset mengakhiri sesi dan mencabut key MCP akun tersebut.
 - **Database untuk setiap pengguna.** PostgreSQL ikut terpasang. Tiap pengguna membuat database di panel, dan data koneksinya terisi sendiri ke aplikasi.
 - **File dan query dari browser.** Lihat, unggah, dan unduh file aplikasi, intip isi tabel, dan jalankan SQL tanpa memasang apa pun.
 - **Semua terpisah rapi.** Tiap aplikasi berjalan di container sendiri dengan batas memori dan disk, dan memakai core CPU server bersama. Pengguna hanya melihat aplikasinya sendiri, dan admin mengatur kuota.
@@ -132,6 +133,12 @@ Di HP, panel berpindah ke navigasi bawah:
 Lupa password? `sudo -u runova env RUNOVA_DATA=/var/lib/runova runova admin reset-password admin`
 
 Membuka firewall di penyedia cloud, mengatur DNS, menaruh Runova di belakang nginx, dan mengatasi masalah ada di **[panduan pemasangan lengkap](docs/install-ubuntu.id.md)** dan **[nginx di depan Runova](docs/nginx-front-proxy.id.md)**.
+
+## Siapkan salinan PostgreSQL di Docker
+
+Dari **Server → Migrasi ke Docker**, pilih database yang dikelola Runova. Runova membuat salinan ke volume terpisah di PostgreSQL 18 Docker. Setelah selesai, nama container dan volume ditampilkan. Container berhenti setelah verifikasi untuk menghemat RAM. Operator dapat menyalakannya kembali dengan `docker start NAMA_CONTAINER` dan memeriksanya dengan `docker exec -it NAMA_CONTAINER psql -U runova_copy -d NAMA_DATABASE`.
+
+Salinan mengambil snapshot per database. Role dan grant cluster, perubahan sesudah snapshot dimulai, serta konfigurasi Runova tidak ikut disalin. Database sumber tetap melayani aplikasi. Pengalihan koneksi produksi memerlukan jadwal terpisah.
 
 ## Hubungkan klien MCP
 

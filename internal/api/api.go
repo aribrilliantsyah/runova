@@ -20,6 +20,7 @@ import (
 	"runova/internal/auth"
 	"runova/internal/dbs"
 	"runova/internal/dbx"
+	"runova/internal/secret"
 	"runova/internal/store"
 	"runova/internal/telegram"
 	"runova/internal/update"
@@ -50,6 +51,10 @@ type Config struct {
 	DBX *dbx.Service
 	// Telegram serves the /api/telegram endpoints; without it they are not registered.
 	Telegram *telegram.Service
+	// Box encrypts Authenticator secrets.
+	Box *secret.Box
+	// CopyDBToDocker enables admin-only PostgreSQL snapshots to Docker.
+	CopyDBToDocker func(context.Context, store.Database) (string, error)
 }
 
 type server struct {
@@ -72,12 +77,19 @@ type server struct {
 	dbx       *dbx.Service
 	dbxLogins dbxLogins
 	views     sync.Map // "actor/app" → time.Time of the last recorded admin log view
+
+	box            *secret.Box
+	copyDBToDocker func(context.Context, store.Database) (string, error)
+	pgCopy         pgCopyState
 }
 
 // New builds the API handler; every route lives under /api.
 func New(cfg Config) http.Handler {
 	dummyHash() // pay the one-time bcrypt cost now, not on the first unknown-user login
 	s := &server{
+		copyDBToDocker: cfg.CopyDBToDocker,
+
+		box:      cfg.Box,
 		store:    cfg.Store,
 		now:      cfg.Now,
 		dataDir:  cfg.DataDir,
@@ -107,10 +119,17 @@ func New(cfg Config) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", s.mcpHandler())
+	mux.HandleFunc("GET /api/projects", user(s.listProjects))
+	mux.HandleFunc("POST /api/projects", user(s.createProject))
+	mux.HandleFunc("GET /api/projects/{id}", user(s.project))
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", user(s.logout))
 	mux.HandleFunc("GET /api/me", user(s.me))
 	mux.HandleFunc("POST /api/me/password", user(s.changePassword))
+	if s.box != nil {
+		mux.HandleFunc("GET /api/me/totp", user(s.totpStatus))
+		mux.HandleFunc("POST /api/me/totp/{action}", user(s.totpSettings))
+	}
 
 	mux.HandleFunc("GET /api/users", admin(s.listUsers))
 	mux.HandleFunc("POST /api/users", admin(s.createUser))
@@ -122,6 +141,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/settings", admin(s.getSettings))
 	mux.HandleFunc("PUT /api/settings", admin(s.putSettings))
 	mux.HandleFunc("GET /api/server", admin(s.serverStatus))
+	if s.copyDBToDocker != nil {
+		mux.HandleFunc("GET /api/server/postgres-copy", admin(s.pgCopyStatus))
+		mux.HandleFunc("POST /api/server/postgres-copy", admin(s.startPGCopy))
+	}
 	mux.HandleFunc("GET /api/info", user(s.info))
 	if s.update != nil {
 		mux.HandleFunc("GET /api/update", admin(s.updateStatus))

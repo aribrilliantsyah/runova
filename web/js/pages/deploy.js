@@ -1,6 +1,7 @@
 import * as api from "/assets/js/api.js";
 import { h, icon, fmtBytes, fmtMB, fill } from "/assets/js/dom.js";
 import { ctx } from "/assets/js/ctx.js";
+import { dialog } from "/assets/js/components/dialog.js";
 import * as session from "/assets/js/session.js";
 import { uploader } from "/assets/js/components/uploader.js";
 import { imagePick } from "/assets/js/components/imagepick.js";
@@ -27,14 +28,30 @@ const PRESETS = [
  * name on top, what was detected, the optional address, database and environment, the size,
  * and the advanced options folded. Deploy opens the deployment's live progress.
  */
-export async function renderDeploy(root) {
+export async function renderDeploy(root, params = {}) {
+  const pending = h("div", { class: "loading", role: "status" }, "Memuat konfigurasi deploy…");
+  root.append(pending);
+  try {
+    const project = params.id ? await api.get("/api/projects/" + encodeURIComponent(params.id)) : null;
+    if (pending.isConnected) return await deployForm(pending, project);
+  } catch (e) {
+    if (pending.isConnected) pending.replaceWith(h("div", { class: "pb" },
+      h("p", { class: "err", role: "alert" }, e.message),
+      h("a", { class: "btn", href: "#/projects" }, "Kembali ke proyek")));
+  }
+}
+
+async function deployForm(pending, project) {
   const user = session.current();
   const [info, appsData, dbData, hostingData] = await Promise.all([api.get("/api/info"), api.get("/api/apps"), api.get("/api/databases"), api.get("/api/hosting-domains")]);
   // Image deploys are off until an admin turns the runtime on; then the wizard offers them.
   const imageOn = info.runtimes?.image === true;
   const credentials = imageOn ? await api.get("/api/registry-credentials") : [];
+  if (!pending.isConnected) return;
   const usage = appsData.usage;
   const shell = ctx.shell;
+  const back = project ? "#/projects/" + project.id : "#/apps";
+  if (project) shell.setCrumb([["network", "Proyek", "/projects"], [null, project.name, back.slice(1)], ["cloud-upload", "Deploy aplikasi", back.slice(1) + "/deploy"]]);
 
   let up = null; // the server's upload result
   let javaVersion = 0;
@@ -129,9 +146,12 @@ export async function renderDeploy(root) {
     for (const b of srcSw ? srcSw.children : []) b.setAttribute("aria-pressed", String(b.id === `src-${source}`));
   }
   const review = h("div", { class: "dreview", hidden: true });
-  const rail = h("aside", { class: "drail", "aria-label": "Ringkasan deploy", hidden: true }, h("h3", {}, "Siap deploy?"), sumBox, missing, submitErr, deployBtn, h("a", { class: "btn ghost dcancel", href: "#/apps" }, "Batal"));
-  const page = h("section", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, intro, uploadSec, review), rail);
-  root.append(page);
+  const steps = h("ol", { class: "deploy-steps", "aria-label": "Langkah deploy" },
+    ["Sumber", "Konfigurasi", "Tinjau"].map(label => h("li", {}, label)));
+  const rail = h("aside", { class: "drail", "aria-label": "Ringkasan deploy", hidden: true }, h("h3", {}, "Ringkasan deploy"), sumBox, missing, submitErr, deployBtn, h("a", { class: "btn ghost dcancel", href: back }, "Batal"));
+  const page = h("section", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, project ? steps : null, intro,
+    project ? h("p", { class: "muted" }, project.name) : null, uploadSec, review), rail);
+  pending.replaceWith(page);
   paintSource();
 
   const sec = (id, title, sub, ...body) => h("section", { class: "dsec", id }, h("header", {}, h("h2", {}, title), sub ? h("p", {}, sub) : null), ...body);
@@ -283,6 +303,7 @@ export async function renderDeploy(root) {
 
   function build() {
     const has = Boolean(up);
+    setStep(has ? 1 : 0);
     page.classList.toggle("has", has);
     intro.hidden = has;
     review.hidden = rail.hidden = !has;
@@ -385,7 +406,7 @@ export async function renderDeploy(root) {
     // On phones the bar button stays usable: while something is missing it names it and jumps there.
     shell.mbar.deploy.disabled = submitting;
     shell.mbar.deploy.classList.toggle("pending", list.length > 0);
-    const label = submitting ? "Memulai deploy…" : list.length ? `Deploy (${list.length} belum siap)` : "Deploy";
+    const label = submitting ? "Memulai deploy…" : list.length ? `Deploy (${list.length} belum siap)` : project ? "Tinjau deploy" : "Deploy";
     fill(deployBtn, icon("rocket"), label);
     fill(shell.mbar.deploy, icon(list.length && !submitting ? "circle-alert" : "rocket"), h("span", { class: "mlabel" }, list.length && !submitting ? list[0].text : label));
   }
@@ -412,12 +433,13 @@ export async function renderDeploy(root) {
     try {
       let databaseId = null;
       if (pick.choice() === "new") {
-        createdDB ??= await api.post("/api/databases", { suffix: pick.suffix() });
+        createdDB ??= await api.post("/api/databases", { suffix: pick.suffix(), project_id: project?.id });
         databaseId = createdDB.id;
       } else if (pick.choice() !== "none") {
         databaseId = pick.choice();
       }
       const body = {
+        project_id: project?.id,
         upload_id: up.id,
         name: name.value,
         internal_port: effectivePort(),
@@ -465,13 +487,33 @@ export async function renderDeploy(root) {
       refresh();
     }
   }
-  deployBtn.addEventListener("click", submit);
+  function setStep(index) {
+    for (const [i, step] of Array.from(steps.children).entries()) {
+      if (i === index) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    }
+  }
+
+  async function reviewDeploy() {
+    if (!project || problems().length || submitting) return submit();
+    setStep(2);
+    const approved = await dialog({
+      title: "Tinjau deploy",
+      body: [h("p", {}, project.name), sumBox.cloneNode(true)],
+      submit: "Mulai deploy",
+      cancel: "Kembali ke konfigurasi",
+    });
+    if (!page.isConnected) return;
+    setStep(1);
+    if (approved) await submit();
+  }
+  deployBtn.addEventListener("click", reviewDeploy);
 
   // Phones: the bottom bar carries Batal and Deploy.
   shell.mbar.next.style.setProperty("display", "none");
   shell.mbar.prevText.textContent = "Batal";
-  shell.mbar.prev.onclick = () => (location.hash = "#/apps");
-  shell.mbar.deploy.onclick = submit;
+  shell.mbar.prev.onclick = () => (location.hash = back);
+  shell.mbar.deploy.onclick = reviewDeploy;
   build();
 
   return () => {

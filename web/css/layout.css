@@ -18,9 +18,9 @@
 .grp{margin-top:16px}
 .grp h6{margin:0 0 4px 10px;font:500 11.5px var(--sans);color:var(--faint)}
 .nav{display:grid;gap:1px}
-.nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:7px;color:var(--muted);text-decoration:none;font-weight:500}
-.nav a:hover{background:var(--hover);color:var(--text)}
-.nav a[aria-current=page]{background:var(--selection);color:var(--text);border-radius:17px;font-weight:600}
+.nav a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:17px;color:var(--muted);text-decoration:none;font-weight:500}
+.nav a:hover,.nav a[aria-current=page]{background:var(--selection);color:var(--text)}
+.nav a[aria-current=page]{font-weight:600}
 .nav a:focus-visible{outline-color:var(--text)}
 @media (forced-colors:active){.nav a[aria-current=page]{text-decoration:underline}}
 .nav .n{margin-left:auto;font:500 11px var(--mono);color:var(--faint)}

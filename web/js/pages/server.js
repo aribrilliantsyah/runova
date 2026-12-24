@@ -3,6 +3,7 @@ import { h, icon, fmtMB, fmtNum, fmtSize, fmtTime, pct, bar, clear, poll, fill }
 import { act } from "/assets/js/components/act.js";
 import { dialog } from "/assets/js/components/dialog.js";
 import { hostingCard } from "/assets/js/components/hostingcard.js";
+import { postgresCopy } from "/assets/js/components/pgcopy.js";
 import { telegramCard } from "/assets/js/pages/telegram.js";
 import { quotaForm } from "/assets/js/components/quotaform.js";
 import { RUNTIMES } from "/assets/js/kinds.js";
@@ -42,6 +43,7 @@ export async function renderServer(root) {
   let dbx = null;
   let settings = await api.get("/api/settings");
   const hosting = hostingCard();
+  const pgCopy = postgresCopy();
   const telegram = telegramCard();
   const view = h("div", { class: "pb srv" });
   const sub = h("p", {}, "Memuat…");
@@ -360,7 +362,7 @@ export async function renderServer(root) {
 
   function paint() {
     if (!st) return;
-    fill(view, ...paintStatus(), hosting.node, ...settingsCards(), telegram.node);
+    fill(view, ...paintStatus(), pgCopy.node, hosting.node, ...settingsCards(), telegram.node);
   }
 
   async function refreshStatus() {
@@ -385,9 +387,11 @@ export async function renderServer(root) {
   };
   addEventListener("runova:settings", onSettings);
   await refreshStatus();
+  void pgCopy.reload();
   const stop = poll(refreshStatus, POLL_MS);
   return () => {
     stop();
+    pgCopy.destroy();
     removeEventListener("runova:settings", onSettings);
   };
 }

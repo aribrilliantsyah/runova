@@ -33,6 +33,7 @@ const usage = `Usage: runova <command>
   check                          check Docker, Caddy, PostgreSQL, the key and folder permissions
   admin create <username>        create an admin with a random password
   admin reset-password <user>    set a new random password
+  admin reset-2fa <user>         revoke the user's authenticator and sessions
   admin exists                   exit 0 if an admin exists, 1 if none does
   mcp create <user> <name>       issue a read-only MCP key valid for 90 days
   mcp list <user>                list active MCP connections
@@ -207,10 +208,18 @@ func serve(cfg config.Config, stderr io.Writer) int {
 	go updates.Run(ctx)
 
 	var deploys sync.WaitGroup
+	var copyDBToDocker func(context.Context, store.Database) (string, error)
+	if !cfg.FakeBackends {
+		copyDBToDocker = func(ctx context.Context, db store.Database) (string, error) {
+			return dbSvc.DockerCopy(ctx, cfg.DockerHost, db)
+		}
+	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: api.New(api.Config{
-			Store: st, Now: time.Now, DataDir: cfg.DataDir, Apps: svc, DBs: dbSvc, Context: ctx, Deploys: &deploys,
+			CopyDBToDocker: copyDBToDocker,
+			Box:            box,
+			Store:          st, Now: time.Now, DataDir: cfg.DataDir, Apps: svc, DBs: dbSvc, Context: ctx, Deploys: &deploys,
 			Static: web.FS,
 			Health: api.Health{Docker: dockerCheck, Caddy: caddyCheck, Postgres: postgresCheck(dbSvc)},
 			Update: updates, DBX: dbxSvc, Telegram: tg,

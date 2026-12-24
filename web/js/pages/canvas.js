@@ -3,14 +3,15 @@ import { h, icon, fmtMB, fmtSize } from "/assets/js/dom.js";
 import { statusOf } from "/assets/js/kinds.js";
 import { ctx } from "/assets/js/ctx.js";
 import * as session from "/assets/js/session.js";
+import { dialog } from "/assets/js/components/dialog.js";
 
 const width = 216;
 const height = 90;
 const row = 122;
 const svgNS = "http://www.w3.org/2000/svg";
 
-function diagram(apps, databases, pgDown) {
-  const key = `runova.canvas.${session.current().id}`;
+function diagram(apps, databases, pgDown, projectID) {
+  const key = `runova.canvas.${session.current().id}${projectID ? "." + projectID : ""}`;
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Layout is optional. */ }
   const lines = document.createElementNS(svgNS, "svg");
@@ -109,13 +110,31 @@ function diagram(apps, databases, pgDown) {
   return [h("div", { class: "canvas-tools" }, h("span", {}, apps.length + " aplikasi · " + databases.length + " database"), zoom, reset), viewport];
 }
 
-export async function renderCanvas(page) {
+export async function renderCanvas(page, id) {
+  const project = await api.get("/api/projects/" + encodeURIComponent(id));
+  if (!page.isConnected) return;
+  const projectID = project.id;
+  const title = project.name;
+  const deployURL = "#/projects/" + projectID + "/deploy";
+  ctx.shell.setCrumb([["network", "Proyek", "/projects"], [null, title, "/projects/" + projectID]]);
   const body = h("div", { class: "pb" });
   const refresh = h("button", { class: "ibtn", type: "button", title: "Muat ulang canvas", "aria-label": "Muat ulang canvas", onclick: load }, icon("refresh-cw"));
-  const actions = h("div", { class: "acts" }, refresh, h("a", { class: "btn pri", href: "#/deploy" }, icon("plus"), "Deploy aplikasi"));
-  page.append(h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Canvas"), h("p", {}, "Pilih layanan untuk membuka detail. Geser kartu untuk mengatur posisi.")), actions), body);
+  const addDB = h("button", { class: "btn", type: "button", disabled: true, onclick: createDatabase }, icon("database"), "Tambah database");
+  const actions = h("div", { class: "acts" }, refresh, addDB, h("a", { class: "btn pri", href: deployURL }, icon("plus"), "Deploy aplikasi"));
+  page.append(h("div", { class: "ph" }, h("div", { class: "project-crumb" }, h("h1", {}, title), h("p", {}, "Canvas layanan")), actions), body);
+  async function createDatabase() {
+    const input = h("input", { class: "f", id: "project-database-name", autocomplete: "off", required: true });
+    const created = await dialog({
+      title: "Tambah PostgreSQL",
+      submit: "Buat database",
+      body: h("div", { class: "fld" }, h("label", { for: input.id }, "Nama database"), input),
+      onSubmit: () => api.post("/api/databases", { suffix: input.value.trim(), project_id: projectID }),
+    });
+    if (created?.id && page.isConnected) await load();
+  }
   async function load() {
     refresh.disabled = true;
+    addDB.disabled = true;
     actions.querySelector('a[href="#/dbx"]')?.remove();
     body.replaceChildren(h("div", { class: "loading", role: "status" }, "Memuat layanan…"));
     try {
@@ -123,11 +142,16 @@ export async function renderCanvas(page) {
       if (!page.isConnected) return;
       ctx.shell.showAppUsage(a);
       ctx.shell.showDatabaseCount(d);
-      if (info.dbx_enabled && d.databases.length && !d.pg_down) {
+      const apps = a.apps.filter(app => (app.project_id ?? null) === projectID);
+      const linked = new Set(apps.map(app => app.database_id));
+      const databases = d.databases.filter(db => (db.project_id ?? null) === projectID || linked.has(db.id));
+      addDB.disabled = d.pg_down || d.used >= d.limit;
+      addDB.title = d.pg_down ? "PostgreSQL tidak tersedia" : d.used >= d.limit ? "Kuota database habis" : "";
+      if (info.dbx_enabled && databases.length && !d.pg_down) {
         actions.prepend(h("a", { class: "btn", href: "#/dbx", target: "_blank", rel: "noopener", title: "Buka semua database milikmu di DBX" }, "Buka DBX", icon("external-link")));
       }
-      if (a.apps.length || d.databases.length) body.replaceChildren(...diagram(a.apps, d.databases, d.pg_down));
-      else body.replaceChildren(h("div", { class: "empty" }, h("span", { class: "ic" }, icon("network")), h("b", {}, "Canvas masih kosong"), h("span", {}, "Aplikasi dan database milikmu akan muncul di sini."), h("a", { class: "btn", href: "#/databases" }, "Kelola database")));
+      if (apps.length || databases.length) body.replaceChildren(...diagram(apps, databases, d.pg_down, projectID));
+      else body.replaceChildren(h("div", { class: "empty" }, h("span", { class: "ic" }, icon("network")), h("b", {}, "Canvas masih kosong"), h("span", {}, "Deploy aplikasi atau tambahkan database untuk mulai.")));
     } catch (e) {
       body.replaceChildren(h("div", { class: "err", role: "alert" }, e.message), h("button", { class: "btn", type: "button", onclick: load }, "Coba lagi"));
     } finally {

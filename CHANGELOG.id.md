@@ -4,6 +4,16 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.5.0] - 2026-12-25
+
+### Ditambahkan
+- Setiap proyek bernama memiliki Canvas sendiri yang menampilkan koneksi aplikasi ke database. Buka dari Proyek atau detail aplikasi. Deploy di dalam proyek mengikuti langkah Sumber, Konfigurasi, dan Tinjau.
+- Aktifkan 2FA dari menu akun dengan memindai kode QR di aplikasi Authenticator, lalu masukkan kode enam digit saat login. Operator server dapat memulihkan akses dengan `runova admin reset-2fa USERNAME`.
+- **Server → Migrasi ke Docker** menyalin database PostgreSQL terpilih ke PostgreSQL 18 dengan container dan volume terpisah. Runova mengambil snapshot, memeriksa salinan, dan menghentikan container tujuan. Aplikasi produksi tetap memakai database sumber. Pengalihan koneksi dilakukan terpisah.
+
+### Diperbaiki
+- Hover dan pilihan aktif di sidebar memakai bentuk membulat dan warna latar yang sama.
+
 ## [0.4.0] - 2026-12-24
 
 ### Ditambahkan
@@ -214,6 +224,7 @@ Rilis pertama.
 - Pengguna dengan kuota (aplikasi, memori, CPU, database), batas login, log aktivitas, notifikasi.
 - Migrasi database berversi dengan cadangan otomatis.
 
+[0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/aribrilliantsyah/runova/compare/v0.3.13...v0.3.14

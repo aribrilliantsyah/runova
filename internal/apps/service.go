@@ -260,6 +260,7 @@ func (s *Service) logActivity(ctx context.Context, actor store.User, action, tar
 
 // CreateInput is what a user provides to create an app from an upload.
 type CreateInput struct {
+	ProjectID    *int64           `json:"project_id"`
 	UploadID     string           `json:"upload_id"`
 	Name         string           `json:"name"`
 	JavaVersion  int              `json:"java_version"`
@@ -395,7 +396,7 @@ func (s *Service) Create(ctx context.Context, user store.User, in CreateInput) (
 	app := store.App{
 		UserID: user.ID, Name: in.Name, Kind: rep.Kind, JVMOpts: in.JVMOpts,
 		InternalPort: in.InternalPort, IPAccess: in.IPAccess, MemoryMB: in.MemoryMB,
-		Status: store.AppStopped, DeployMode: store.DeployModeZero, CreatedAt: s.now().UnixMilli(), DatabaseID: in.DatabaseID,
+		Status: store.AppStopped, DeployMode: store.DeployModeZero, CreatedAt: s.now().UnixMilli(), DatabaseID: in.DatabaseID, ProjectID: in.ProjectID,
 	}
 	if app.InternalPort == 0 {
 		app.InternalPort = rep.Port

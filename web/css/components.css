@@ -998,7 +998,7 @@ table.uapps .u-open{width:1%}
 .imgallow li{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:var(--raised);font-size:12.5px}
 
 /* Workspace topology. Only the diagram scrolls on narrow screens. */
-.canvas-page .ph{flex-wrap:wrap}
+.canvas-page .ph,.canvas-page .acts{flex-wrap:wrap}
 .canvas-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .canvas-tools>span{margin-right:auto;color:var(--muted)}
 .canvas-tools select.f{width:auto;height:28px}
@@ -1010,3 +1010,15 @@ table.uapps .u-open{width:1%}
 .canvas-node small{display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
 .canvas-node strong{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .canvas-node .sub{font-size:12px;color:var(--muted)}
+
+.project-list{display:grid;max-width:740px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.project-link{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 14px;text-decoration:none}
+.project-link+.project-link{border-top:1px solid var(--line)}
+.project-link:hover{background:var(--hover)}
+.project-link:focus-visible{outline-offset:-3px}
+.project-link strong{overflow-wrap:anywhere}
+.project-link .lucide:last-child{margin-left:auto;color:var(--muted)}
+.deploy-steps{display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:0 0 12px;list-style:none;color:var(--muted)}
+.deploy-steps [aria-current=step]{font-weight:650;color:var(--text)}
+.project-crumb{overflow-wrap:anywhere}
+@media (max-width:760px){.canvas-page .acts .btn,.ph .acts #new-project{height:auto;min-height:44px}}

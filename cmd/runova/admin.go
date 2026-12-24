@@ -35,7 +35,7 @@ func randomPassword() (string, error) {
 
 func admin(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 	exists := len(args) == 1 && args[0] == "exists"
-	if !exists && (len(args) != 2 || (args[0] != "create" && args[0] != "reset-password")) {
+	if !exists && (len(args) != 2 || (args[0] != "create" && args[0] != "reset-password" && args[0] != "reset-2fa")) {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
@@ -53,6 +53,17 @@ func admin(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 		return adminExists(ctx, st, stderr)
 	case args[0] == "create":
 		return createAdmin(ctx, st, args[1], stdout, stderr)
+	case args[0] == "reset-2fa":
+		u, _, err := st.UserByUsername(ctx, args[1])
+		if err == nil {
+			err = st.ResetTOTP(ctx, u.ID)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Authenticator reset for %s\n", u.Username)
+		return 0
 	default:
 		return resetPassword(ctx, st, args[1], stdout, stderr)
 	}

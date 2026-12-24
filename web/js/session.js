@@ -78,6 +78,50 @@ export function changePasswordDialog() {
   });
 }
 
+export async function authenticatorDialog() {
+  const field = (label, input) => h("div", { class: "fld" }, h("label", { for: input.id }, label), input);
+  const password = h("input", { class: "f", id: "totp-password", type: "password", autocomplete: "current-password", required: true });
+  const code = h("input", { class: "f", id: "totp-code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "[0-9]{6}", maxlength: 6, required: true });
+  try {
+    const { enabled } = await api.get("/api/me/totp");
+    if (enabled) {
+      const disabled = await dialog({
+        title: "Authenticator aktif",
+        submit: "Nonaktifkan 2FA",
+        body: [field("Password saat ini", password), field("Kode Authenticator", code)],
+        onSubmit: () => api.post("/api/me/totp/disable", { password: password.value, code: code.value }),
+      });
+      if (disabled) toast("2FA dinonaktifkan");
+      return;
+    }
+    const setup = await dialog({
+      title: "Aktifkan 2FA",
+      submit: "Buat kode QR",
+      body: field("Password saat ini", password),
+      onSubmit: () => api.post("/api/me/totp/setup", { password: password.value }),
+    });
+    if (!setup) return;
+    const qr = h("img", { width: 220, height: 220, alt: "Kode QR untuk menghubungkan Authenticator" });
+    if (/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(setup.qr)) qr.src = setup.qr;
+    const enabledNow = await dialog({
+      title: "Hubungkan Authenticator",
+      submit: "Aktifkan 2FA",
+      body: [
+        h("p", {}, "Pindai kode QR dengan aplikasi Authenticator atau masukkan kunci secara manual."),
+        qr,
+        h("p", { class: "mono", style: { "overflow-wrap": "anywhere" } }, setup.secret),
+        field("Kode Authenticator", code),
+      ],
+      onSubmit: () => api.post("/api/me/totp/enable", { password: password.value, code: code.value }),
+    });
+    if (enabledNow) toast("2FA diaktifkan");
+  } catch (e) {
+    toast(e.message, "err");
+  } finally {
+    password.value = "";
+  }
+}
+
 /**
  * accountMenu(anchor, {onLogout}) opens the account popup under/above the anchor:
  * change password, dark mode, sign out.
@@ -91,6 +135,7 @@ export function accountMenu(anchor, { onLogout }) {
     "div",
     { class: "pop", role: "menu", "aria-label": "Menu akun" },
     item("", "key-round", "Ganti password", changePasswordDialog),
+    item("", "lock", "Authenticator (2FA)", authenticatorDialog),
     item("", "container", "Registry", () => { location.hash = "#/account"; }),
     item("", "bell", "Notifikasi Telegram", () => { location.hash = "#/telegram"; }),
     h("button", { class: "item", type: "button", role: "menuitemcheckbox", "aria-checked": String(isDark()), onclick: () => { toggleTheme(); sw.setAttribute("aria-checked", String(isDark())); } }, icon(isDark() ? "sun" : "moon"), "Mode gelap", h("span", { class: "spacer" }), sw),

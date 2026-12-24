@@ -247,6 +247,10 @@ func (s *Service) PGDown(ctx context.Context) bool { return s.PG.Ping(ctx) != ni
 
 // Create makes a database named "<username>_<suffix>" for the user.
 func (s *Service) Create(ctx context.Context, u store.User, suffix string) (store.Database, error) {
+	return s.CreateInProject(ctx, u, suffix, nil)
+}
+
+func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix string, projectID *int64) (store.Database, error) {
 	name, err := pg.DBName(u.Username, suffix)
 	if err != nil {
 		return store.Database{}, invalid("%v", err)
@@ -279,7 +283,7 @@ func (s *Service) Create(ctx context.Context, u store.User, suffix string) (stor
 		return store.Database{}, s.pgFail(ctx, "create database "+name, err)
 	}
 
-	d, err := s.Store.CreateDatabase(ctx, store.Database{UserID: u.ID, Name: name, CreatedAt: s.now().UnixMilli()})
+	d, err := s.Store.CreateDatabase(ctx, store.Database{UserID: u.ID, Name: name, CreatedAt: s.now().UnixMilli(), ProjectID: projectID})
 	if err != nil {
 		if derr := s.PG.DropDatabase(context.WithoutCancel(ctx), name); derr != nil {
 			slog.Error("roll back database creation", "database", name, "err", derr)
@@ -294,6 +298,7 @@ func (s *Service) Create(ctx context.Context, u store.User, suffix string) (stor
 
 // DBView is a database as the owner sees it.
 type DBView struct {
+	ProjectID   *int64   `json:"project_id"`
 	ID          int64    `json:"id"`
 	Name        string   `json:"name"`
 	SizeBytes   int64    `json:"size_bytes"`
@@ -327,7 +332,7 @@ func (s *Service) List(ctx context.Context, u store.User) ([]DBView, error) {
 	}
 	out := make([]DBView, 0, len(dbs))
 	for _, d := range dbs {
-		v := DBView{ID: d.ID, Name: d.Name, Apps: apps[d.ID], CreatedAt: d.CreatedAt}
+		v := DBView{ID: d.ID, Name: d.Name, Apps: apps[d.ID], CreatedAt: d.CreatedAt, ProjectID: d.ProjectID}
 		if v.Apps == nil {
 			v.Apps = []string{}
 		}

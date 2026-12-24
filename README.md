@@ -26,7 +26,8 @@
 - **Upload a build, it runs.** Drop a `.jar` (Java, Kotlin, Scala, …) or a Linux binary (Go, Rust, C++, .NET, …). Runova reads the file, picks the right runtime, and starts it. No source code, no build step.
 - **Or deploy a Docker image.** Name an image from a registry (public, or private with a stored login), and Runova pins it by digest and runs it with the same isolation, quotas, zero-downtime deploys and rollback. An admin chooses which registries are allowed.
 - **Your own domain, HTTPS included.** Give an app an address like `billing.yourcompany.com`, or let your team pick names under a domain you registered once. Certificates are automatic.
-- **Canvas.** See your apps, PostgreSQL databases and their configured connections. Open a card for details or drag it to save its position in your browser. When an admin enables self-hosted DBX in Server settings, you can open it from the canvas.
+- **Projects and Canvas.** Name a project, add PostgreSQL or deploy an app through source, configuration, and review. Open the Canvas from the project or an app that belongs to it. Existing unassigned apps and databases remain available on their own pages.
+- **Authenticator (2FA).** Enable it from the account menu with a QR code and six-digit confirmation. To recover access, a server operator can run `sudo -u runova runova admin reset-2fa USERNAME`, which ends sessions and revokes MCP keys.
 - **A database for every user.** PostgreSQL is installed for you. Each user creates databases in the panel, and the connection details are filled into the app automatically.
 - **Files and queries in the browser.** Browse, upload and download an app's files, look at tables, and run SQL without installing anything.
 - **Everyone stays in their lane.** Each app runs in its own container with memory and disk limits, sharing the server's CPU cores. Users only see their own apps, and the admin sets quotas.

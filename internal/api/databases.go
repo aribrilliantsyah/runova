@@ -75,12 +75,16 @@ func (s *server) listDatabases(w http.ResponseWriter, r *http.Request) {
 func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	u := auth.FromContext(r.Context())
 	var body struct {
-		Suffix string `json:"suffix"`
+		Suffix    string `json:"suffix"`
+		ProjectID *int64 `json:"project_id"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	d, err := s.dbs.Create(r.Context(), u, body.Suffix)
+	if !s.canUseProject(w, r, u.ID, body.ProjectID) {
+		return
+	}
+	d, err := s.dbs.CreateInProject(r.Context(), u, body.Suffix, body.ProjectID)
 	if err != nil {
 		dbError(w, r, err)
 		return

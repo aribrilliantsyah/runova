@@ -48,6 +48,7 @@ const (
 var ErrNoNetIndex = errors.New("no free network index")
 
 type App struct {
+	ProjectID           *int64        `json:"project_id"`
 	ID                  int64         `json:"id"`
 	UserID              int64         `json:"user_id"`
 	Name                string        `json:"name"`
@@ -130,14 +131,14 @@ type Deployment struct {
 	FinishedAt   int64        `json:"finished_at"`
 }
 
-const appCols = `id, user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, current_deployment_id, deploy_mode, created_at, database_id, folders, disk_mb, disk_used_bytes, disk_scanned_at, disk_level, start_cmd, registry_credential_id`
+const appCols = `id, user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, current_deployment_id, deploy_mode, created_at, database_id, folders, disk_mb, disk_used_bytes, disk_scanned_at, disk_level, start_cmd, registry_credential_id, project_id`
 
 func scanApp(r scanner) (App, error) {
 	var a App
 	var rawFolders, rawCmd string
 	err := r.Scan(&a.ID, &a.UserID, &a.Name, &a.Kind, &a.JavaVersion, &a.JVMOpts, &a.InternalPort, &a.IPPort, &a.IPAccess,
 		&a.MemoryMB, &a.Status, &a.CurrentDeploymentID, &a.DeployMode, &a.CreatedAt, &a.DatabaseID,
-		&rawFolders, &a.DiskMB, &a.DiskUsedBytes, &a.DiskScannedAt, &a.DiskLevel, &rawCmd, &a.RegistryCredentialID)
+		&rawFolders, &a.DiskMB, &a.DiskUsedBytes, &a.DiskScannedAt, &a.DiskLevel, &rawCmd, &a.RegistryCredentialID, &a.ProjectID)
 	if err != nil {
 		return a, err
 	}
@@ -162,9 +163,9 @@ func encodeFolders(list []folders.Folder) string {
 // CreateApp inserts a; ErrConflict when the name is taken for that user or the IP port is in use.
 func (s *Store) CreateApp(ctx context.Context, a App) (App, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO apps(user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, deploy_mode, created_at, database_id, folders, disk_mb, start_cmd, registry_credential_id)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		a.UserID, a.Name, a.Kind, a.JavaVersion, a.JVMOpts, a.InternalPort, a.IPPort, a.IPAccess, a.MemoryMB, a.Status, a.DeployMode, a.CreatedAt, a.DatabaseID, encodeFolders(a.Folders), a.DiskMB, encodeCmd(a.StartCmd), a.RegistryCredentialID)
+		`INSERT INTO apps(user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, deploy_mode, created_at, database_id, folders, disk_mb, start_cmd, registry_credential_id, project_id)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		a.UserID, a.Name, a.Kind, a.JavaVersion, a.JVMOpts, a.InternalPort, a.IPPort, a.IPAccess, a.MemoryMB, a.Status, a.DeployMode, a.CreatedAt, a.DatabaseID, encodeFolders(a.Folders), a.DiskMB, encodeCmd(a.StartCmd), a.RegistryCredentialID, a.ProjectID)
 	if isUnique(err) {
 		return App{}, ErrConflict
 	}
