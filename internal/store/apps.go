@@ -63,6 +63,12 @@ type App struct {
 	DeployMode          string        `json:"deploy_mode"`
 	CreatedAt           int64         `json:"created_at"`
 	DatabaseID          *int64        `json:"database_id"`
+	// StartCmd is used by the next deploy: for an image app it overrides the
+	// entrypoint and command (empty: the image's own), for a JAR or binary it
+	// is the program's arguments. RegistryCredentialID is the
+	// credential used to pull the image (nil: public).
+	StartCmd             []string `json:"start_cmd"`
+	RegistryCredentialID *int64   `json:"registry_credential_id"`
 	// Folders are the app's saved folders (paths kept in its workspace).
 	Folders []folders.Folder `json:"folders"`
 	// DiskMB is the disk allocated to the app's workspace; 0 means not limited
@@ -107,6 +113,12 @@ type Deployment struct {
 	ContainerID  string          `json:"container_id"`
 	Status       DeployStatus    `json:"status"`
 	FailureLog   string          `json:"failure_log"`
+	// ImageRef is the reference the user typed (normalized) and ImageDigest the
+	// digest it resolved to; both are empty for artifact deployments.
+	// StartCmd is the start command or arguments this deployment ran with.
+	ImageRef    string   `json:"image_ref"`
+	ImageDigest string   `json:"image_digest"`
+	StartCmd    []string `json:"start_cmd"`
 	// Steps is the rollout timeline; Problem the diagnosis of a failed deploy
 	// or a crash; ContainerLog the container's last output, kept after the
 	// container is gone (served by its own endpoint, not in listings).
@@ -118,20 +130,23 @@ type Deployment struct {
 	FinishedAt   int64        `json:"finished_at"`
 }
 
-const appCols = `id, user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, current_deployment_id, deploy_mode, created_at, database_id, folders, disk_mb, disk_used_bytes, disk_scanned_at, disk_level`
+const appCols = `id, user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, current_deployment_id, deploy_mode, created_at, database_id, folders, disk_mb, disk_used_bytes, disk_scanned_at, disk_level, start_cmd, registry_credential_id`
 
 func scanApp(r scanner) (App, error) {
 	var a App
-	var rawFolders string
+	var rawFolders, rawCmd string
 	err := r.Scan(&a.ID, &a.UserID, &a.Name, &a.Kind, &a.JavaVersion, &a.JVMOpts, &a.InternalPort, &a.IPPort, &a.IPAccess,
 		&a.MemoryMB, &a.Status, &a.CurrentDeploymentID, &a.DeployMode, &a.CreatedAt, &a.DatabaseID,
-		&rawFolders, &a.DiskMB, &a.DiskUsedBytes, &a.DiskScannedAt, &a.DiskLevel)
+		&rawFolders, &a.DiskMB, &a.DiskUsedBytes, &a.DiskScannedAt, &a.DiskLevel, &rawCmd, &a.RegistryCredentialID)
 	if err != nil {
 		return a, err
 	}
 	a.Folders = []folders.Folder{}
 	if err := json.Unmarshal([]byte(rawFolders), &a.Folders); err != nil {
 		return a, fmt.Errorf("decode folders of app %d: %w", a.ID, err)
+	}
+	if a.StartCmd, err = decodeCmd(rawCmd); err != nil {
+		return a, fmt.Errorf("decode start command of app %d: %w", a.ID, err)
 	}
 	return a, nil
 }
@@ -147,9 +162,9 @@ func encodeFolders(list []folders.Folder) string {
 // CreateApp inserts a; ErrConflict when the name is taken for that user or the IP port is in use.
 func (s *Store) CreateApp(ctx context.Context, a App) (App, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO apps(user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, deploy_mode, created_at, database_id, folders, disk_mb)
-		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		a.UserID, a.Name, a.Kind, a.JavaVersion, a.JVMOpts, a.InternalPort, a.IPPort, a.IPAccess, a.MemoryMB, a.Status, a.DeployMode, a.CreatedAt, a.DatabaseID, encodeFolders(a.Folders), a.DiskMB)
+		`INSERT INTO apps(user_id, name, kind, java_version, jvm_opts, internal_port, ip_port, ip_access, memory_mb, status, deploy_mode, created_at, database_id, folders, disk_mb, start_cmd, registry_credential_id)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		a.UserID, a.Name, a.Kind, a.JavaVersion, a.JVMOpts, a.InternalPort, a.IPPort, a.IPAccess, a.MemoryMB, a.Status, a.DeployMode, a.CreatedAt, a.DatabaseID, encodeFolders(a.Folders), a.DiskMB, encodeCmd(a.StartCmd), a.RegistryCredentialID)
 	if isUnique(err) {
 		return App{}, ErrConflict
 	}
@@ -209,6 +224,9 @@ type AppPatch struct {
 	DeployMode   *string
 	DiskMB       *int
 	Folders      *[]folders.Folder
+	StartCmd     *[]string
+	// RegistryCredentialID: nil leaves the login alone; a pointer to nil clears it.
+	RegistryCredentialID **int64
 }
 
 func (s *Store) UpdateApp(ctx context.Context, id int64, p AppPatch) (App, error) {
@@ -245,9 +263,15 @@ func (s *Store) UpdateApp(ctx context.Context, id int64, p AppPatch) (App, error
 				a.Folders = []folders.Folder{}
 			}
 		}
+		if p.StartCmd != nil {
+			a.StartCmd = *p.StartCmd
+		}
+		if p.RegistryCredentialID != nil {
+			a.RegistryCredentialID = *p.RegistryCredentialID
+		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE apps SET java_version=?, jvm_opts=?, internal_port=?, memory_mb=?, ip_access=?, deploy_mode=?, disk_mb=?, folders=? WHERE id=?`,
-			a.JavaVersion, a.JVMOpts, a.InternalPort, a.MemoryMB, a.IPAccess, a.DeployMode, a.DiskMB, encodeFolders(a.Folders), id); err != nil {
+			`UPDATE apps SET java_version=?, jvm_opts=?, internal_port=?, memory_mb=?, ip_access=?, deploy_mode=?, disk_mb=?, folders=?, start_cmd=?, registry_credential_id=? WHERE id=?`,
+			a.JavaVersion, a.JVMOpts, a.InternalPort, a.MemoryMB, a.IPAccess, a.DeployMode, a.DiskMB, encodeFolders(a.Folders), encodeCmd(a.StartCmd), a.RegistryCredentialID, id); err != nil {
 			return fmt.Errorf("update app: %w", err)
 		}
 		out = a
@@ -328,16 +352,16 @@ func (s *Store) Env(ctx context.Context, appID int64) ([]EnvEntry, error) {
 	return out, nil
 }
 
-const deploymentCols = `id, app_id, number, artifact_path, file_name, sha256, report, env_snapshot, java_version, jvm_opts, internal_port, host_port, container_id, status, failure_log, created_by, created_at, finished_at, steps, problem, container_log`
+const deploymentCols = `id, app_id, number, artifact_path, file_name, sha256, report, env_snapshot, java_version, jvm_opts, internal_port, host_port, container_id, status, failure_log, created_by, created_at, finished_at, steps, problem, container_log, image_ref, image_digest, start_cmd`
 
 func scanDeployment(r scanner) (Deployment, error) {
 	var (
-		d                 Deployment
-		raw, steps, probl string
+		d                         Deployment
+		raw, steps, probl, rawCmd string
 	)
 	err := r.Scan(&d.ID, &d.AppID, &d.Number, &d.ArtifactPath, &d.FileName, &d.SHA256, &raw, &d.EnvSnapshot, &d.JavaVersion, &d.JVMOpts,
 		&d.InternalPort, &d.HostPort, &d.ContainerID, &d.Status, &d.FailureLog, &d.CreatedBy, &d.CreatedAt, &d.FinishedAt,
-		&steps, &probl, &d.ContainerLog)
+		&steps, &probl, &d.ContainerLog, &d.ImageRef, &d.ImageDigest, &rawCmd)
 	if err != nil {
 		return Deployment{}, err
 	}
@@ -349,6 +373,9 @@ func scanDeployment(r scanner) (Deployment, error) {
 	}
 	if d.Steps == nil {
 		d.Steps = []DeployStep{}
+	}
+	if d.StartCmd, err = decodeCmd(rawCmd); err != nil {
+		return Deployment{}, fmt.Errorf("decode deployment start command: %w", err)
 	}
 	if probl != "" {
 		d.Problem = new(Problem)
@@ -370,10 +397,10 @@ func (s *Store) CreateDeployment(ctx context.Context, d Deployment) (Deployment,
 			return fmt.Errorf("next deployment number: %w", err)
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO deployments(app_id, number, artifact_path, file_name, sha256, report, env_snapshot, java_version, jvm_opts, internal_port, host_port, container_id, status, failure_log, created_by, created_at, finished_at)
-			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			`INSERT INTO deployments(app_id, number, artifact_path, file_name, sha256, report, env_snapshot, java_version, jvm_opts, internal_port, host_port, container_id, status, failure_log, created_by, created_at, finished_at, image_ref, image_digest, start_cmd)
+			 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			d.AppID, d.Number, d.ArtifactPath, d.FileName, d.SHA256, string(raw), d.EnvSnapshot, d.JavaVersion, d.JVMOpts, d.InternalPort,
-			d.HostPort, d.ContainerID, d.Status, d.FailureLog, d.CreatedBy, d.CreatedAt, d.FinishedAt)
+			d.HostPort, d.ContainerID, d.Status, d.FailureLog, d.CreatedBy, d.CreatedAt, d.FinishedAt, d.ImageRef, d.ImageDigest, encodeCmd(d.StartCmd))
 		if err != nil {
 			return fmt.Errorf("create deployment: %w", err)
 		}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local stack for the end-to-end test: PostgreSQL 18 and Caddy in containers
+# Local stack for the end-to-end test: PostgreSQL 18, Caddy and two registries (one with a login) in containers
 # (host network), Runova built from this checkout and running as the current user.
 #
 #   test/e2e/stack.sh up | down | stop-runova | start-runova | restart-runova
@@ -76,6 +76,24 @@ up_caddy() {
 	wait_for 30 "Caddy admin API" curl -sf http://127.0.0.1:2019/config/
 }
 
+# up_registries starts a registry without a login and one with htpasswd, both on loopback
+# (Docker treats 127.0.0.0/8 registries as insecure, so plain HTTP works for push and pull).
+up_registries() {
+	mkdir -p "$STATE/registry-auth"
+	docker run --rm --entrypoint htpasswd httpd:2-alpine -Bbn "$REG_USER" "$REG_PASSWORD" >"$STATE/registry-auth/htpasswd"
+	chmod 644 "$STATE/registry-auth/htpasswd"
+	docker run -d --name "$REG_CONTAINER" --network host \
+		-e REGISTRY_HTTP_ADDR="127.0.0.1:$REG_PORT" registry:2 >/dev/null
+	docker run -d --name "$REG_AUTH_CONTAINER" --network host \
+		-e REGISTRY_HTTP_ADDR="127.0.0.1:$REG_AUTH_PORT" \
+		-e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=runova-e2e \
+		-e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
+		-v "$STATE/registry-auth:/auth:ro" registry:2 >/dev/null
+	wait_for 30 "registry" curl -sf "http://127.0.0.1:$REG_PORT/v2/"
+	# 401 without a login is the sign the private one is up and protected.
+	wait_for 30 "registry dengan login" curl -s -o /dev/null "http://127.0.0.1:$REG_AUTH_PORT/v2/"
+}
+
 build_runova() {
 	mkdir -p "$CACHE"
 	(cd "$REPO" && go build -o "$RUNOVA_BIN" ./cmd/runova)
@@ -123,16 +141,17 @@ abort_up() {
 
 up() {
 	need docker curl jq go setsid
-	if docker container inspect "$PG_CONTAINER" "$CADDY_CONTAINER" >/dev/null 2>&1 || [[ -d $STATE ]]; then
+	if docker container inspect "$PG_CONTAINER" "$CADDY_CONTAINER" "$REG_CONTAINER" "$REG_AUTH_CONTAINER" >/dev/null 2>&1 || [[ -d $STATE ]]; then
 		die "stack sudah ada atau sisa lama tertinggal; jalankan 'test/e2e/stack.sh down' dulu"
 	fi
-	for image in postgres:18 "${CADDY_IMAGE:-caddy:2.6.2}" gcr.io/distroless/static-debian12 eclipse-temurin:21-jre; do
+	for image in postgres:18 "${CADDY_IMAGE:-caddy:2.6.2}" gcr.io/distroless/static-debian12 eclipse-temurin:21-jre registry:2 httpd:2-alpine busybox:1.36 alpine:3.20; do
 		docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 	done
 	mkdir -p "$STATE/data"
 	trap abort_up EXIT
 	up_postgres
 	up_caddy
+	up_registries
 	build_runova
 	"$RUNOVA_BIN" keygen
 	"$RUNOVA_BIN" panel set --port "$PANEL_PORT"
@@ -157,7 +176,7 @@ down() {
 		# shellcheck disable=SC2086
 		docker rm -f $ids >/dev/null
 	fi
-	docker rm -f "$PG_CONTAINER" "$CADDY_CONTAINER" >/dev/null 2>&1 || true
+	docker rm -f "$PG_CONTAINER" "$CADDY_CONTAINER" "$REG_CONTAINER" "$REG_AUTH_CONTAINER" >/dev/null 2>&1 || true
 	nets=$(docker network ls --format '{{.Name}}' | grep -E '^runova-u[0-9]+$' || true)
 	if [[ -n $nets ]]; then
 		# shellcheck disable=SC2086

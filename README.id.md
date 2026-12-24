@@ -24,6 +24,7 @@
 ## Yang Anda dapat
 
 - **Unggah hasil build, langsung jalan.** Taruh file `.jar` (Java, Kotlin, Scala, …) atau binary Linux (Go, Rust, C++, .NET, …). Runova membaca filenya, memilih runtime yang pas, lalu menjalankannya. Tanpa source code, tanpa proses build.
+- **Atau deploy Docker image.** Sebut image dari registry (publik, atau privat dengan login tersimpan), dan Runova mengunci digest-nya lalu menjalankannya dengan isolasi, kuota, deploy tanpa jeda, dan rollback yang sama. Admin memilih registry mana yang diizinkan.
 - **Domain sendiri, HTTPS sudah termasuk.** Beri aplikasi alamat seperti `billing.perusahaan.co.id`, atau biarkan tim memilih nama di bawah domain yang Anda daftarkan sekali. Sertifikat diurus otomatis.
 - **Database untuk setiap pengguna.** PostgreSQL ikut terpasang. Tiap pengguna membuat database di panel, dan data koneksinya terisi sendiri ke aplikasi.
 - **File dan query dari browser.** Lihat, unggah, dan unduh file aplikasi, intip isi tabel, dan jalankan SQL tanpa memasang apa pun.

@@ -347,3 +347,44 @@ func TestIntegrationSharedCPU(t *testing.T) {
 		t.Fatalf("after restart cpu.max = %q, the cap came back", got)
 	}
 }
+
+// A non-root user must be able to listen on port 80 inside an app image
+// container (read-only rootfs, all capabilities dropped). If this fails on the
+// target Docker, add Sysctls net.ipv4.ip_unprivileged_port_start=0 to ContainerSpec.
+func TestIntegrationNonRootPort80(t *testing.T) {
+	if os.Getenv("RUNOVA_DOCKER_TEST") != "1" {
+		t.Skip("set RUNOVA_DOCKER_TEST=1 to run against a real Docker Engine")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	c := New(os.Getenv("RUNOVA_DOCKER_HOST"))
+	const img = "alpine:3"
+	if err := c.PullImage(ctx, img); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "runova-port80test").Run() })
+	port := freePort(t)
+	id, err := c.CreateContainer(ctx, "runova-port80test", ContainerSpec{
+		Image: img, Cmd: []string{"nc", "-l", "-p", "80"}, User: "100001:100001", MemoryBytes: 64 << 20, ReadOnly: true,
+		InternalPort: 80, HostPort: port,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.StartContainer(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), time.Second)
+		if err == nil {
+			conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			st, _ := c.InspectContainer(ctx, id)
+			t.Fatalf("port 80 never opened (%v); container state %+v", err, st)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}

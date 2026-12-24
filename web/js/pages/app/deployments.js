@@ -4,6 +4,7 @@ import { confirm } from "/assets/js/components/dialog.js";
 import { logView, fromServer } from "/assets/js/components/logview.js";
 import { timeline, problemCard, deployChip, currentStep, FOLLOW_KEY } from "/assets/js/components/deploytrace.js";
 import { toast } from "/assets/js/toast.js";
+import { artifactName } from "/assets/js/kinds.js";
 
 const HEADS = ["Versi", "Status", "Artefak", "Runtime", "Oleh", "Waktu", ""];
 const LIVE_MS = 1500;
@@ -16,7 +17,7 @@ export function renderDeployments(page) {
   let detail = null; // {id, view, timer}
   let disposed = false; // a load that finishes after the tab closed must not paint or navigate
 
-  const runtime = (d) => (d.java_version ? `Java ${d.java_version}` : page.app.kind === "static" ? "Binary statis" : "Binary glibc");
+  const runtime = (d) => (d.java_version ? `Java ${d.java_version}` : page.app.kind === "image" ? "Image Docker" : page.app.kind === "static" ? "Binary statis" : "Binary glibc");
   const who = (d) => (d.created_by === page.me.id ? page.me.username : d.created_by === page.app.user_id ? page.state.owner : "admin");
 
   function action(d) {
@@ -29,7 +30,7 @@ export function renderDeployments(page) {
   function rollback(d) {
     confirm({
       title: `Kembalikan ke v${d.number}?`,
-      message: `Deployment baru dibuat dari ${d.file_name} dengan environment yang berlaku sekarang. Versi yang berjalan digantikan.`,
+      message: `Deployment baru dibuat dari ${artifactName(d)} dengan environment yang berlaku sekarang. Versi yang berjalan digantikan.`,
       submit: "Kembalikan",
       onSubmit: async () => {
         await api.post(`/api/apps/${page.id}/deployments/${d.id}/rollback`);
@@ -51,7 +52,7 @@ export function renderDeployments(page) {
       return row(HEADS, [
         h("td", { class: "nowrap" }, h("b", {}, `v${d.number}`)),
         h("td", { class: "dep-st" }, deployChip(d, page.app.current_deployment_id), why),
-        h("td", { class: "mono dep-file" }, d.file_name),
+        h("td", { class: "mono dep-file" }, artifactName(d)),
         runtime(d),
         who(d),
         h("td", { class: "num muted nowrap", title: fmtDateTime(d.created_at) }, fmtTime(d.created_at)),
@@ -107,7 +108,7 @@ export function renderDeployments(page) {
     const card = d.status === "failed" || (active && d.problem && page.app.status !== "running" && page.app.status !== "starting") ? problemCard(d.problem, { failureLog: d.failure_log, tone }) : null;
     const back = h("a", { class: "btn sm ghost", href: page.path("deployments") }, icon("arrow-left"), "Riwayat");
     const meta = h("dl", { class: "kv dep-meta" },
-      h("dt", {}, "Artefak"), h("dd", { class: "mono" }, d.file_name),
+      h("dt", {}, page.app.kind === "image" ? "Image" : "Artefak"), h("dd", { class: "mono" }, artifactName(d)),
       h("dt", {}, "Runtime"), h("dd", {}, runtime(d)),
       h("dt", {}, "Port aplikasi"), h("dd", {}, h("span", { class: "mono" }, String(d.internal_port)), h("span", { class: "faint" }, " di dalam container")),
       d.host_port ? [h("dt", { title: "Port 127.0.0.1 di server tempat Caddy meneruskan domain dan akses IP ke container; tidak dibuka ke luar." }, "Port host internal"), h("dd", { class: "mono faint" }, `127.0.0.1:${d.host_port}`)] : null,

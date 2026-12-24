@@ -14,6 +14,7 @@ const (
 	KindJar    Kind = "jar"
 	KindStatic Kind = "static"
 	KindGlibc  Kind = "glibc"
+	KindImage  Kind = "image"
 )
 
 // Sources of an EnvVar, from most to least authoritative.
@@ -21,6 +22,7 @@ const (
 	SourceEnvExample = "env.example"
 	SourceProperties = "properties"
 	SourceScan       = "scan"
+	SourceImage      = "image"
 )
 
 const (
@@ -51,6 +53,17 @@ type Report struct {
 	Language string `json:"language"`
 	// Folders are the folders the app's configuration says it writes to.
 	Folders []DetectedFolder `json:"folders"`
+	// Image apps: what the registry image says. ImageRef is the normalized
+	// reference, Digest the pinned one; Entrypoint, Cmd, ImageUser and
+	// WorkingDir are shown so the user knows what will run.
+	ImageRef   string   `json:"image_ref"`
+	Digest     string   `json:"digest"`
+	ImageUser  string   `json:"image_user"`
+	WorkingDir string   `json:"working_dir"`
+	Entrypoint []string `json:"entrypoint"`
+	Cmd        []string `json:"cmd"`
+	// Warnings do not block a deploy.
+	Warnings []string `json:"warnings"`
 }
 
 // OK reports whether the artifact has no problem blocking a deploy.
@@ -81,6 +94,10 @@ var envNameRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 var secretWords = []string{"PASSWORD", "SECRET", "TOKEN", "KEY"}
 
 func validEnvName(name string) bool { return envNameRE.MatchString(name) }
+
+// ValidEnvName and SecretName expose the env rules to image reports.
+func ValidEnvName(name string) bool { return validEnvName(name) }
+func SecretName(name string) bool   { return secretName(name) }
 
 func secretName(name string) bool {
 	return slices.ContainsFunc(secretWords, func(w string) bool { return strings.Contains(name, w) })

@@ -347,6 +347,7 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.stopDBX(r.Context(), id)
 	s.userRoleHook(r, "Role PostgreSQL untuk "+target.Username+" belum dihapus", func() error { return s.dbs.OnUserDeleted(r.Context(), target.Username) })
 	switch err := s.store.DeleteUser(r.Context(), id); {
 	case errors.Is(err, store.ErrNotFound):

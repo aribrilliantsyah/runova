@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -402,7 +403,7 @@ func TestCleanupExpiredUploads(t *testing.T) {
 	c.upload("new.jar", jarWithMajor(t, 61)).into(t, &fresh)
 	e.clock.advance(time.Hour)
 
-	if err := api.CleanupUploads(context.Background(), e.store, e.clock.Now()); err != nil {
+	if err := api.CleanupUploads(context.Background(), e.store, nil, e.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if entries := e.tmpEntries(); !slices.Equal(entries, []string{fresh.ID}) {
@@ -458,5 +459,55 @@ func TestSweepUploadDirsWithoutTmp(t *testing.T) {
 	e := newEnv(t)
 	if err := api.SweepUploadDirs(filepath.Join(e.dataDir, "nowhere"), e.store, e.clock.Now()); err != nil {
 		t.Fatalf("missing tmp dir: %v", err)
+	}
+}
+
+// imageUpload stores a waiting image upload row and puts its image on the fake engine.
+func (e *appEnv) imageUpload(id string, userID int64, digest string, createdAt time.Time) string {
+	e.t.Helper()
+	const repo = "ghcr.io/kantor/app"
+	pinned := repo + "@" + digest
+	e.engine.AddImage(pinned)
+	up := store.Upload{ID: id, UserID: userID, CreatedAt: createdAt.UnixMilli(), Report: artifact.Report{Kind: artifact.KindImage, ImageRef: repo + ":v1", Digest: digest}}
+	if err := e.store.CreateUpload(context.Background(), up); err != nil {
+		e.t.Fatal(err)
+	}
+	return pinned
+}
+
+func TestDeleteImageUploadRemovesItsImage(t *testing.T) {
+	e := newAppEnv(t, time.Minute)
+	c := e.login("admin", adminPassword)
+	admin, _, _ := e.store.UserByUsername(context.Background(), "admin")
+	dig := "sha256:" + strings.Repeat("a", 64)
+	pinned := e.imageUpload("up1", admin.ID, dig, e.clock.Now())
+	e.imageUpload("up2", admin.ID, dig, e.clock.Now()) // another waiting upload of the same image
+
+	if r := c.do("DELETE", "/api/uploads/up1", nil); r.status != 200 {
+		t.Fatalf("delete up1: %d %s", r.status, r.body)
+	}
+	if got := e.engine.Removed(); len(got) != 0 {
+		t.Fatalf("removed %v although up2 still waits for it", got)
+	}
+	if r := c.do("DELETE", "/api/uploads/up2", nil); r.status != 200 {
+		t.Fatalf("delete up2: %d %s", r.status, r.body)
+	}
+	if got := e.engine.Removed(); !slices.Equal(got, []string{pinned}) {
+		t.Errorf("removed = %v, want %s", got, pinned)
+	}
+}
+
+func TestCleanupExpiredImageUploadsRemovesTheirImages(t *testing.T) {
+	e := newAppEnv(t, time.Minute)
+	admin, _, _ := e.store.UserByUsername(context.Background(), "admin")
+	digOld, digFresh := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+	oldPinned := e.imageUpload("old", admin.ID, digOld, e.clock.Now().Add(-25*time.Hour))
+	e.imageUpload("fresh", admin.ID, digFresh, e.clock.Now())
+
+	if err := api.CleanupUploads(context.Background(), e.store, e.svc, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.engine.Removed(); !slices.Equal(got, []string{oldPinned}) {
+		t.Errorf("removed = %v, want only %s", got, oldPinned)
 	}
 }

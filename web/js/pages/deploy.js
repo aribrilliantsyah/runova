@@ -3,6 +3,7 @@ import { h, icon, fmtBytes, fmtMB, fill } from "/assets/js/dom.js";
 import { ctx } from "/assets/js/ctx.js";
 import * as session from "/assets/js/session.js";
 import { uploader } from "/assets/js/components/uploader.js";
+import { imagePick } from "/assets/js/components/imagepick.js";
 import { envForm } from "/assets/js/components/envform.js";
 import { dbPick } from "/assets/js/components/dbpick.js";
 import { resourceCards } from "/assets/js/components/resource.js";
@@ -10,7 +11,7 @@ import { folderList } from "/assets/js/components/folders.js";
 import { addressControl } from "/assets/js/components/address.js";
 import { ipHost } from "/assets/js/components/iphost.js";
 import { FOLLOW_KEY } from "/assets/js/components/deploytrace.js";
-import { kindLogo } from "/assets/js/kinds.js";
+import { kindLogo, artifactName } from "/assets/js/kinds.js";
 import { appNameError, jvmOptsError, portError, suggestName, workspaceLabel } from "/assets/js/validate.js";
 import { JAVA_VERSIONS, LTS_NOTE, runtimeImage } from "/assets/js/kinds.js";
 
@@ -29,6 +30,9 @@ const PRESETS = [
 export async function renderDeploy(root) {
   const user = session.current();
   const [info, appsData, dbData, hostingData] = await Promise.all([api.get("/api/info"), api.get("/api/apps"), api.get("/api/databases"), api.get("/api/hosting-domains")]);
+  // Image deploys are off until an admin turns the runtime on; then the wizard offers them.
+  const imageOn = info.runtimes?.image === true;
+  const credentials = imageOn ? await api.get("/api/registry-credentials") : [];
   const usage = appsData.usage;
   const shell = ctx.shell;
 
@@ -41,8 +45,9 @@ export async function renderDeploy(root) {
   let pick = null;
   let saved = null;
   let preset = "m";
+  let source = "file"; // "file" or "image": what the first step takes
 
-  const uploadCtl = uploader({
+  const newUploader = () => uploader({
     limitMB: info.upload_limit_mb,
     onDone: (r) => {
       up = r;
@@ -60,6 +65,25 @@ export async function renderDeploy(root) {
       build();
     },
   });
+  const newPicker = () => imagePick({
+    credentials,
+    onDone: (r) => {
+      up = r;
+      javaVersion = 0;
+      port.value = String(r.report.port || 8080);
+      port.placeholder = port.value;
+      if (!nameTouched) name.value = suggestName(r.report.image_ref.split("/").pop().split(/[:@]/)[0]);
+      preset = "m";
+      build();
+    },
+    onClear: () => {
+      up = null;
+      build();
+    },
+  });
+  let uploadCtl = newUploader();
+  let imgCtl = newPicker();
+  const current = () => (source === "image" ? imgCtl : uploadCtl);
 
   // Inputs that outlive a rebuild of the review (a new file keeps what the user typed).
   const name = h("input", { class: "f mono nmbig", id: "nm", "aria-label": "Nama aplikasi", autocomplete: "off", spellcheck: "false", "aria-describedby": "nm-hint nm-err" });
@@ -81,12 +105,34 @@ export async function renderDeploy(root) {
   const missing = h("ul", { class: "dmiss", "aria-live": "polite" });
   const sumBox = h("dl", { class: "dsum" });
 
-  const intro = h("div", { class: "dintro" }, h("h1", {}, "Deploy aplikasi"), h("p", {}, "Unggah hasil build. Runova membaca isinya: jenis aplikasi, runtime, port, dan variabel yang dibutuhkan."));
-  const uploadSec = h("section", { class: "dupload" }, uploadCtl.node);
+  const introText = h("p", {});
+  const intro = h("div", { class: "dintro" }, h("h1", {}, "Deploy aplikasi"), introText);
+  const uploadSec = h("section", { class: "dupload" });
+  const startCmd = h("input", { class: "f mono", id: "start-cmd", "aria-label": "Perintah start", placeholder: "node server.js", spellcheck: "false", autocomplete: "off" });
+  startCmd.addEventListener("input", () => refresh());
+  const args = h("input", { class: "f mono", id: "args", "aria-label": "Parameter program", spellcheck: "false", autocomplete: "off" });
+  const srcBtn = (id, key, ic, label) => h("button", { class: "opt", type: "button", id, "aria-pressed": String(source === key), onclick: () => setSource(key) }, h("b", {}, icon(ic), " ", label));
+  const srcSw = imageOn ? h("div", { class: "srcsw", role: "group", "aria-label": "Sumber aplikasi" }, srcBtn("src-file", "file", "upload", "Unggah file"), srcBtn("src-image", "image", "container", "Image")) : null;
+  function setSource(next) {
+    if (next === source) return;
+    current().discard();
+    source = next;
+    up = null;
+    uploadCtl = newUploader();
+    imgCtl = newPicker();
+    paintSource();
+    build();
+  }
+  function paintSource() {
+    introText.textContent = source === "image" ? "Pilih image dari registry. Runova mengunduhnya dan membaca isinya: port, user, perintah yang dijalankan, dan folder yang wajib disimpan." : "Unggah hasil build. Runova membaca isinya: jenis aplikasi, runtime, port, dan variabel yang dibutuhkan.";
+    uploadSec.replaceChildren(...[srcSw, current().node].filter(Boolean));
+    for (const b of srcSw ? srcSw.children : []) b.setAttribute("aria-pressed", String(b.id === `src-${source}`));
+  }
   const review = h("div", { class: "dreview", hidden: true });
   const rail = h("aside", { class: "drail", "aria-label": "Ringkasan deploy", hidden: true }, h("h3", {}, "Siap deploy?"), sumBox, missing, submitErr, deployBtn, h("a", { class: "btn ghost dcancel", href: "#/apps" }, "Batal"));
   const page = h("section", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, intro, uploadSec, review), rail);
   root.append(page);
+  paintSource();
 
   const sec = (id, title, sub, ...body) => h("section", { class: "dsec", id }, h("header", {}, h("h2", {}, title), sub ? h("p", {}, sub) : null), ...body);
   const fld = (label, input, hint, forId) => h("div", { class: "fld" }, h("label", forId ? { for: forId } : {}, label), input, hint ? h("div", { class: "hint" }, hint) : null);
@@ -98,6 +144,7 @@ export async function renderDeploy(root) {
     const rows = [];
     const bad = r.problems.map((p) => h("li", { class: "bad" }, icon("circle-x"), h("span", {}, p)));
     if (bad.length) return h("ul", { class: "dchecks" }, bad);
+    if (r.kind === "image") return imageDetected(r);
     const kind = r.kind === "jar" ? "Aplikasi Java (JAR)" : r.kind === "static" ? "Binary Linux statis" : "Binary Linux glibc";
     rows.push(h("div", { class: "dk" }, h("span", {}, "Jenis"), h("b", {}, kind, r.main_class ? h("span", { class: "mono faint" }, ` ${r.main_class}`) : null)));
     if (r.kind === "jar") {
@@ -135,6 +182,29 @@ export async function renderDeploy(root) {
     return h("div", { class: "ddet" }, rows);
   }
 
+  // What an image will run: the review the user reads before deploying.
+  function imageDetected(r) {
+    const row = (k, label, value, cls = "mono") => h("div", { class: "dk", "data-k": k }, h("span", {}, label), h("b", { class: cls }, value));
+    const src = r.port_source === "bawaan" ? "bawaan Runova, image tidak menyebut EXPOSE" : "dari EXPOSE image";
+    const portHint = h("span", { class: "hint", id: "pt-hint" });
+    const paintPort = () => fill(portHint, "Dipakai: ", h("b", { class: "mono" }, String(effectivePort())), ` (${port.value.trim() ? "diisi sendiri" : src}). Port yang dibuka aplikasi di dalam container; Runova mengisi PORT dengan nilai ini.`);
+    paintPort();
+    port.oninput = () => { paintPort(); refresh(); };
+    return h(
+      "div",
+      { class: "ddet" },
+      row("kind", "Jenis", "Image Docker", ""),
+      row("ref", "Image", `${r.image_ref}`),
+      row("digest", "Digest", r.digest),
+      row("user", "User", r.image_user || "root (bawaan image)"),
+      row("entrypoint", "Entrypoint", r.entrypoint?.join(" ") || "–"),
+      row("cmd", "Cmd", r.cmd?.join(" ") || "–"),
+      row("workdir", "Folder kerja", r.working_dir || "/"),
+      r.warnings?.length ? h("ul", { class: "dchecks dwarn" }, r.warnings.map((w) => h("li", {}, icon("triangle-alert"), h("span", {}, w)))) : null,
+      fld("Port aplikasi (di dalam container)", h("div", { class: "portrow" }, port, portHint), null, "pt"),
+    );
+  }
+
   function sizes() {
     const max = (opts) => opts[opts.length - 1] ?? 0;
     const fitsPreset = (p) => max(res.memOpts) >= p.mb && max(res.diskOpts) >= Math.min(p.disk, 64);
@@ -168,10 +238,11 @@ export async function renderDeploy(root) {
   // Where the app's files are kept: the detected folders, ticked, and any the user adds.
   function storage() {
     const n = saved.value().length;
-    const lead = h("p", { class: "hint" }, "Folder kerja aplikasi (", h("span", { class: "mono", id: "d-store-ws" }, `${name.value || "aplikasi"}/`), ") tersimpan di server dan tidak hilang saat deploy ulang. Path relatif seperti ./storage sudah ada di dalamnya; path absolut seperti /app/storage di-mount otomatis dari sana.");
+    const image = up.report.kind === "image";
+    const lead = image ? h("p", { class: "hint" }, "Isi image tidak tersimpan saat deploy ulang. Folder yang aplikasi tulis harus disimpan; tulis path absolut, misalnya /app/data atau /data/storage. Folder VOLUME image wajib disimpan. Folder kerja ", h("span", { class: "mono", id: "d-store-ws" }, `${name.value || "aplikasi"}/`), " ada di bawah /data.") : h("p", { class: "hint" }, "Folder kerja aplikasi (", h("span", { class: "mono", id: "d-store-ws" }, `${name.value || "aplikasi"}/`), ") tersimpan di server dan tidak hilang saat deploy ulang. Path relatif seperti ./storage sudah ada di dalamnya; path absolut seperti /app/storage di-mount otomatis dari sana.");
     return h(
       "details",
-      { class: "dsec dadv", id: "d-store", open: n > 0 },
+      { class: "dsec dadv", id: "d-store", open: n > 0 || image },
       h("summary", {}, h("h2", {}, "Folder tersimpan"), h("span", { class: "hint", id: "d-store-sum" }, storeSummary())),
       h("div", { class: "dadv-bd" }, lead, saved.node, h("div", { class: "fldadd" }, saved.addButton)),
     );
@@ -187,14 +258,26 @@ export async function renderDeploy(root) {
     return h(
       "details",
       { class: "dsec dadv", id: "d-adv" },
-      h("summary", {}, h("h2", {}, "Lanjutan"), h("span", { class: "hint" }, "Akses IP untuk pengujian", r.kind === "jar" ? ", opsi JVM" : "")),
+      h("summary", {}, h("h2", {}, "Lanjutan"), h("span", { class: "hint" }, "Akses IP untuk pengujian")),
       h(
         "div",
         { class: "dadv-bd" },
         h("div", { class: "setting" }, h("div", {}, h("b", {}, "Akses lewat IP"), h("div", { class: "d" }, "Buka di ", h("span", { class: "mono" }, `${ip.host}:<port>`), ip.local ? " (jaringan lokal server)" : "", " untuk mencoba sebelum domain siap.")), h("div", { class: "ctl" }, ipSw)),
-        r.kind === "jar" ? fld(["Opsi JVM ", opt("opsional")], jvm, "Heap mengikuti batas memori container (MaxRAMPercentage). Kosongkan bila tidak perlu.", "jopts") : null,
         h("p", { class: "hint" }, "Mode deploy tanpa jeda bisa dinyalakan di tab Lanjutan aplikasi setelah deploy pertama."),
       ),
+    );
+  }
+
+  // What the program is started with: arguments, and for a JAR the JVM's options too.
+  function params() {
+    const isJar = up.report.kind === "jar";
+    args.placeholder = isJar ? "--spring.profiles.active=prod" : `serve --listen :${effectivePort()}`;
+    return sec(
+      "d-cmd",
+      ["Parameter ", opt("opsional")],
+      isJar ? "Mengatur RAM Java, properti, dan parameter aplikasi saat dijalankan." : "Ditambahkan di belakang nama program saat dijalankan, seperti di terminal.",
+      isJar ? fld("Opsi JVM", jvm, "RAM dan properti Java, sebelum -jar. Contoh: -Xmx256m -Dnama=nilai. Bawaannya, heap memakai 75% memori aplikasi.", "jopts") : null,
+      fld("Parameter program", args, "Spasi memisahkan kata; kutip \" atau ' mengelompokkan. Variabel seperti $PORT tidak diganti: tulis angkanya, sama dengan port aplikasi. Simpan password di Environment, bukan di sini.", "args"),
     );
   }
 
@@ -228,6 +311,7 @@ export async function renderDeploy(root) {
       ),
       sec("d-run", "Terdeteksi dari file", usable ? "Periksa dan ubah bila perlu." : "File ini belum bisa dijalankan di server ini.", detected()),
       usable ? [
+        r.kind === "image" ? sec("d-cmd", ["Perintah start ", opt("opsional")], "Kosong: Runova menjalankan entrypoint dan cmd bawaan image. Isi bila image butuh root untuk entrypoint-nya; perintah ini menggantikan entrypoint dan cmd, ditulis seperti di terminal.", h("div", { class: "fld" }, startCmd, h("div", { class: "hint" }, "Contoh: node custom-server.js. Spasi memisahkan kata; kutip \" atau ' mengelompokkan."))) : params(),
         sec("d-addr", ["Alamat ", opt("opsional")], "Subdomain siap pakai tanpa mengatur DNS. Bisa ditambah nanti.", address.node),
         sec("d-db", ["Database ", opt("opsional")], "PostgreSQL untuk aplikasi ini. Variabel koneksinya diisi otomatis.", pick.node),
         sec("d-env", "Environment", env.missing().length ? "Isi variabel bertanda * sebelum deploy." : "Variabel yang dibaca aplikasi saat berjalan.", env.node),
@@ -242,14 +326,14 @@ export async function renderDeploy(root) {
   // Rules: every reason Deploy is not ready yet, with the section that fixes it.
   function problems() {
     const out = [];
-    if (!up) return [{ at: "", text: "Unggah file" }];
+    if (!up) return [{ at: "", text: source === "image" ? "Periksa image" : "Unggah file" }];
     if (up.report.problems.length) return [{ at: "d-run", text: "File ini tidak bisa dijalankan" }];
     const nameBad = appNameError(name.value);
     if (nameBad) out.push({ at: "nm", text: name.value ? nameBad : "Isi nama aplikasi" });
     if (up.report.kind === "jar") {
       if (!javaVersion) out.push({ at: "d-run", text: "Pilih versi Java" });
       const j = jvmOptsError(jvm.value.trim());
-      if (j) out.push({ at: "d-adv", text: j });
+      if (j) out.push({ at: "d-cmd", text: j });
     }
     const pe = portError(effectivePort());
     if (pe) out.push({ at: "d-run", text: pe });
@@ -278,11 +362,11 @@ export async function renderDeploy(root) {
     name.setAttribute("aria-invalid", String(Boolean(bad)));
 
     const addr = address.value();
-    const runtime = !rep ? "–" : rep.kind === "jar" ? (javaVersion ? `Java ${javaVersion}` : "–") : rep.kind === "static" ? "Binary statis" : "Binary glibc";
+    const runtime = !rep ? "–" : rep.kind === "image" ? "Image Docker" : rep.kind === "jar" ? (javaVersion ? `Java ${javaVersion}` : "–") : rep.kind === "static" ? "Binary statis" : "Binary glibc";
     const rowsum = (k, v, cls) => [h("dt", {}, k), h("dd", cls ? { class: cls } : {}, v)];
     fill(
       sumBox,
-      rep ? h("div", { class: "dfile" }, h("span", { class: "lgbox" }, kindLogo(rep.kind || "static", rep.language)), h("div", {}, h("b", { class: "mono" }, name.value || "–"), h("small", { class: "mono" }, `${rep.file_name} · ${fmtBytes(rep.size)}`))) : null,
+      rep ? h("div", { class: "dfile" }, h("span", { class: "lgbox" }, kindLogo(rep.kind || "static", rep.language)), h("div", {}, h("b", { class: "mono" }, name.value || "–"), h("small", { class: "mono" }, `${artifactName(rep) || rep.image_ref} · ${fmtBytes(rep.size)}`))) : null,
       rowsum("Runtime", runtime),
       rowsum("Port aplikasi", rep ? String(effectivePort()) : "–", "mono"),
       rowsum("Alamat", addr ? (addr.host || `${addr.label}.${(hostingData.domains || []).find((d) => d.id === addr.hosting_domain_id)?.name.replace(/^\*\./, "") || ""}`) : "Belum ada", addr ? "mono" : "muted"),
@@ -348,6 +432,10 @@ export async function renderDeploy(root) {
         body.java_version = javaVersion;
         body.jvm_opts = jvm.value.trim();
       }
+      body.start_cmd = (up.report.kind === "image" ? startCmd : args).value.trim();
+      if (up.report.kind === "image") {
+        body.registry_credential_id = imgCtl.credentialId();
+      }
       const created = await api.post("/api/apps", body);
       const id = created.app.id;
       const addrValue = address.value();
@@ -360,7 +448,7 @@ export async function renderDeploy(root) {
         }
       }
       up = null;
-      uploadCtl.release();
+      current().release();
       try {
         sessionStorage.setItem(FOLLOW_KEY, JSON.stringify({ id: created.deployment.id, addrError }));
       } catch {
@@ -393,5 +481,6 @@ export async function renderDeploy(root) {
     fill(shell.mbar.deploy, icon("rocket"), "Deploy");
     shell.mbar.deploy.classList.remove("pending");
     uploadCtl.discard();
+    imgCtl.discard();
   };
 }

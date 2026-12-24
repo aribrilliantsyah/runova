@@ -511,3 +511,64 @@ func TestCheckHostingDNSRecordsResult(t *testing.T) {
 		t.Errorf("unknown id: %v", err)
 	}
 }
+
+func TestDBXAddress(t *testing.T) {
+	ctx := context.Background()
+	e := newHostingEnv(t)
+	save := func(enabled bool, domain string) error {
+		v, err := e.store.Settings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v.DBXEnabled, v.DBXDomain = enabled, domain
+		_, err = e.svc.SaveSettings(ctx, v)
+		return err
+	}
+	if err := save(true, ""); err != nil {
+		t.Errorf("without a hosting domain DBX may sit below the panel: %v", err)
+	}
+	if err := save(false, ""); err != nil {
+		t.Fatal(err)
+	}
+	h := e.register("porto.ex.id")
+	budi := e.addUser("budi", store.RoleUser, roomyQuota)
+	app, _ := e.createStatic(budi, "toko")
+	if _, err := e.addLabel(budi, app.ID, h.ID, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	for domain, kind := range map[string]error{
+		"": apps.ErrValidation, "dbx.lain.id": apps.ErrValidation, "a.dbx.porto.ex.id": apps.ErrValidation,
+		"porto.ex.id": apps.ErrValidation, "shop.porto.ex.id": store.ErrConflict,
+	} {
+		if err := save(true, domain); !errors.Is(err, kind) {
+			t.Errorf("%q: %v, want %v", domain, err, kind)
+		}
+	}
+	if err := save(true, "data.porto.ex.id"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := apps.CaddyState(ctx, e.store, "127.0.0.1:7070"); err != nil || st.DBXDomain != "data.porto.ex.id" {
+		t.Errorf("caddy state %+v, %v", st, err)
+	}
+	for _, label := range []string{"data", "dbx"} {
+		if _, err := e.addLabel(budi, app.ID, h.ID, label); err == nil {
+			t.Errorf("an app took %q", label)
+		}
+	}
+	if _, err := e.svc.AddDomain(ctx, e.admin, app.ID, apps.DomainInput{Host: "data.porto.ex.id"}); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("free host: %v", err)
+	}
+	off := false
+	if _, err := e.svc.UpdateHostingDomain(ctx, e.admin, h.ID, &off, nil); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("disable: %v", err)
+	}
+	if err := e.svc.RemoveHostingDomain(ctx, e.admin, h.ID); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("remove: %v", err)
+	}
+	if err := save(false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.UpdateHostingDomain(ctx, e.admin, h.ID, &off, nil); err != nil {
+		t.Errorf("disable after DBX is off: %v", err)
+	}
+}

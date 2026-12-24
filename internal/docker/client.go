@@ -69,6 +69,11 @@ func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 // do sends one request and returns the response when its status is 2xx or in
 // accept. Other statuses become *Error with the Engine's message.
 func (c *Client) do(ctx context.Context, method, path string, q url.Values, body any, accept ...int) (*http.Response, error) {
+	return c.doHdr(ctx, nil, method, path, q, body, accept...)
+}
+
+// doHdr is do with extra request headers.
+func (c *Client) doHdr(ctx context.Context, hdr http.Header, method, path string, q url.Values, body any, accept ...int) (*http.Response, error) {
 	u := baseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
@@ -87,6 +92,9 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range hdr {
+		req.Header[k] = v
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -114,7 +122,11 @@ func readError(resp *http.Response) error {
 
 // call is do for requests whose response body is ignored or decoded into out.
 func (c *Client) call(ctx context.Context, method, path string, q url.Values, body, out any, accept ...int) error {
-	resp, err := c.do(ctx, method, path, q, body, accept...)
+	return c.callHdr(ctx, nil, method, path, q, body, out, accept...)
+}
+
+func (c *Client) callHdr(ctx context.Context, hdr http.Header, method, path string, q url.Values, body, out any, accept ...int) error {
+	resp, err := c.doHdr(ctx, hdr, method, path, q, body, accept...)
 	if err != nil {
 		return err
 	}
@@ -157,29 +169,149 @@ func splitRef(ref string) (repo, tag string) {
 // PullImage pulls ref and reads the progress stream to its end; an "error"
 // message inside the stream (HTTP status is still 200) becomes the returned error.
 func (c *Client) PullImage(ctx context.Context, ref string) error {
-	repo, tag := splitRef(ref)
-	resp, err := c.do(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {repo}, "tag": {tag}}, nil)
-	if err != nil {
+	return c.PullImageWith(ctx, ref, PullOptions{})
+}
+
+// authHeader returns the request headers that carry auth, nil when anonymous.
+func authHeader(auth RegistryAuth) http.Header {
+	if h := auth.Header(); h != "" {
+		return http.Header{"X-Registry-Auth": {h}}
+	}
+	return nil
+}
+
+// scrub removes the credentials from an error that may echo what the Engine or
+// the registry was sent: the password and the X-Registry-Auth value.
+func scrub(err error, auth RegistryAuth) error {
+	if err == nil || auth.Username == "" {
 		return err
+	}
+	clean := func(s string) string {
+		for _, secret := range []string{auth.Header(), auth.Password} {
+			if secret != "" {
+				s = strings.ReplaceAll(s, secret, "***")
+			}
+		}
+		return s
+	}
+	if e, ok := errors.AsType[*Error](err); ok {
+		return &Error{Status: e.Status, Message: clean(e.Message)}
+	}
+	return errors.New(clean(err.Error())) // loses the chain; no caller unwraps a registry error
+}
+
+// PullImageWith pulls ref and reads the progress stream to its end; an "error"
+// message inside the stream (HTTP status is still 200) becomes the returned
+// error. Errors never contain the registry credentials.
+func (c *Client) PullImageWith(ctx context.Context, ref string, opt PullOptions) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	repo, tag := splitRef(ref)
+	q := url.Values{"fromImage": {repo}, "tag": {tag}}
+	if opt.Platform != "" {
+		q.Set("platform", opt.Platform)
+	}
+	resp, err := c.doHdr(ctx, authHeader(opt.Auth), http.MethodPost, "/images/create", q, nil)
+	if err != nil {
+		return scrub(err, opt.Auth)
 	}
 	defer resp.Body.Close()
 	dec := json.NewDecoder(resp.Body)
+	totals, currents := map[string]int64{}, map[string]int64{}
 	for {
 		var m struct {
-			Error string `json:"error"`
+			ID             string `json:"id"`
+			Error          string `json:"error"`
+			ProgressDetail struct {
+				Current int64 `json:"current"`
+				Total   int64 `json:"total"`
+			} `json:"progressDetail"`
 		}
 		if err := dec.Decode(&m); err == io.EOF {
 			return nil
 		} else if err != nil {
-			return fmt.Errorf("docker: pull %s: %w", ref, err)
+			return scrub(fmt.Errorf("docker: pull %s: %w", ref, err), opt.Auth)
 		}
 		if m.Error != "" {
-			return fmt.Errorf("docker: pull %s: %s", ref, m.Error)
+			return scrub(fmt.Errorf("docker: pull %s: %s", ref, m.Error), opt.Auth)
+		}
+		if m.ID == "" || m.ProgressDetail.Total == 0 {
+			continue
+		}
+		totals[m.ID], currents[m.ID] = m.ProgressDetail.Total, m.ProgressDetail.Current
+		var done, total int64
+		for id, t := range totals {
+			total += t
+			done += currents[id]
+		}
+		if opt.MaxBytes > 0 && total > opt.MaxBytes {
+			cancel()
+			return fmt.Errorf("%w: %s announces %d bytes, limit %d", ErrImageTooLarge, ref, total, opt.MaxBytes)
+		}
+		if opt.Progress != nil {
+			opt.Progress(done, total)
 		}
 	}
 }
 
+// Distribution asks the registry about ref (digest and platforms) without pulling.
+func (c *Client) Distribution(ctx context.Context, ref string, auth RegistryAuth) (DistributionInfo, error) {
+	var out struct {
+		Descriptor struct{ Digest string }
+		Platforms  []struct{ OS, Architecture string }
+	}
+	if err := c.callHdr(ctx, authHeader(auth), http.MethodGet, "/distribution/"+url.PathEscape(ref)+"/json", nil, nil, &out); err != nil {
+		return DistributionInfo{}, scrub(err, auth)
+	}
+	info := DistributionInfo{Digest: out.Descriptor.Digest}
+	for _, p := range out.Platforms {
+		info.Platforms = append(info.Platforms, Platform{OS: p.OS, Architecture: p.Architecture})
+	}
+	return info, nil
+}
+
+func (c *Client) InspectImage(ctx context.Context, ref string) (ImageConfig, error) {
+	var out struct {
+		Id               string
+		Os, Architecture string
+		Size             int64
+		Config           struct {
+			User, WorkingDir      string
+			Entrypoint, Cmd, Env  []string
+			ExposedPorts, Volumes map[string]struct{}
+		}
+	}
+	if err := c.call(ctx, http.MethodGet, "/images/"+url.PathEscape(ref)+"/json", nil, nil, &out); err != nil {
+		return ImageConfig{}, err
+	}
+	keys := func(m map[string]struct{}) []string {
+		var ks []string
+		for k := range m {
+			ks = append(ks, k)
+		}
+		slices.Sort(ks)
+		return ks
+	}
+	cfg := out.Config
+	return ImageConfig{Platform: Platform{OS: out.Os, Architecture: out.Architecture}, ID: out.Id, Size: out.Size, User: cfg.User, WorkingDir: cfg.WorkingDir,
+		Entrypoint: cfg.Entrypoint, Cmd: cfg.Cmd, Env: cfg.Env,
+		ExposedPorts: keys(cfg.ExposedPorts), Volumes: keys(cfg.Volumes)}, nil
+}
+
+func (c *Client) RemoveImage(ctx context.Context, ref string) error {
+	return c.call(ctx, http.MethodDelete, "/images/"+url.PathEscape(ref), nil, nil, nil)
+}
+
 func (c *Client) EnsureNetwork(ctx context.Context, name, subnet string) error {
+	return c.ensureNetwork(ctx, name, subnet, false)
+}
+
+// EnsureInternalNetwork is EnsureNetwork for containers that must not reach the internet.
+func (c *Client) EnsureInternalNetwork(ctx context.Context, name, subnet string) error {
+	return c.ensureNetwork(ctx, name, subnet, true)
+}
+
+func (c *Client) ensureNetwork(ctx context.Context, name, subnet string, internal bool) error {
 	err := c.call(ctx, http.MethodGet, "/networks/"+url.PathEscape(name), nil, nil, nil)
 	if err == nil {
 		return nil
@@ -192,6 +324,9 @@ func (c *Client) EnsureNetwork(ctx context.Context, name, subnet string) error {
 		"Driver": "bridge",
 		"Labels": map[string]string{"runova": "1"},
 		"IPAM":   map[string]any{"Config": []map[string]string{{"Subnet": subnet}}},
+	}
+	if internal {
+		body["Internal"] = true
 	}
 	err = c.call(ctx, http.MethodPost, "/networks/create", nil, body, nil)
 	if e, ok := errors.AsType[*Error](err); ok && e.Status == http.StatusConflict {
@@ -264,10 +399,13 @@ func (c *Client) CreateContainer(ctx context.Context, name string, spec Containe
 	}
 	cfg := map[string]any{
 		"Image":  spec.Image,
-		"Cmd":    spec.Cmd,
+		"Cmd":    spec.Cmd, // nil marshals to null: the image default
 		"Env":    spec.Env,
 		"User":   spec.User,
 		"Labels": spec.Labels,
+	}
+	if spec.Entrypoint != nil {
+		cfg["Entrypoint"] = spec.Entrypoint
 	}
 	if spec.WorkingDir != "" {
 		cfg["WorkingDir"] = spec.WorkingDir
@@ -297,7 +435,11 @@ func (c *Client) CreateContainer(ctx context.Context, name string, spec Containe
 	cfg["HostConfig"] = host
 	if spec.Network != "" {
 		host["NetworkMode"] = spec.Network
-		cfg["NetworkingConfig"] = map[string]any{"EndpointsConfig": map[string]struct{}{spec.Network: {}}}
+		endpoint := map[string]any{}
+		if spec.IP != "" {
+			endpoint["IPAMConfig"] = map[string]string{"IPv4Address": spec.IP}
+		}
+		cfg["NetworkingConfig"] = map[string]any{"EndpointsConfig": map[string]any{spec.Network: endpoint}}
 	}
 
 	var out struct{ Id string }

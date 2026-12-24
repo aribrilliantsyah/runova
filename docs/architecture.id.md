@@ -21,9 +21,11 @@ Admin memilih runtime mana yang diizinkan di server. Runova mendeteksi jenis fil
 | **JAR** | Java, Kotlin, Scala, Clojure, Groovy | Java 8, 11, 17, 21, 25 | `eclipse-temurin:<versi>-jre` |
 | **Binary statis** | Go, Rust (musl), Zig, Nim, Odin, V | – | `gcr.io/distroless/static-debian12` |
 | **Binary glibc** | Rust, C, C++, .NET, Swift, Haskell, Crystal, Dart, OCaml, Bun, Deno | – | `ubuntu:26.04` |
+| **Docker image** | Apa pun yang dipublikasikan ke registry (mati secara bawaan; allowlist admin) | Login registry untuk image privat | Image itu sendiri, dikunci dengan `repo@digest` |
 
 - File `.jar` dibaca versi bytecode-nya. Versi Java yang terlalu lama untuk file itu tidak bisa dipilih, lengkap dengan alasannya.
 - Binary dicek formatnya (harus ELF Linux) dan arsitekturnya (harus sama dengan server). File `.exe` Windows atau binary macOS ditolak dengan pesan yang jelas.
+- Docker image diperiksa di registry (hanya `linux/amd64`, batas ukuran `image_max_mb`) dan dijalankan sebagai `repo@digest` dengan isolasi yang sama: user biasa, batas memori, rootfs read-only. Image yang entrypoint-nya butuh root (`su-exec`, `gosu`) perlu Perintah start. Lihat `docs/examples/Dockerfile.runova`.
 
 ## Cara kerja deploy
 
@@ -63,6 +65,7 @@ Runova memasang **PostgreSQL 18** di server yang sama (paket resmi Ubuntu 26.04)
 - Hanya pemilik yang bisa masuk ke database-nya. Akun pengguna tidak punya hak superuser, tidak bisa membuat role, dan dibatasi jumlah koneksinya.
 - Saat deploy, pengguna memilih database untuk aplikasinya (atau tanpa database). Runova mengisi `DATABASE_URL`, `SPRING_DATASOURCE_URL`, dan `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE` otomatis, ditambah setiap variabel database yang disebut artefak (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `POSTGRES_PASSWORD`, `JDBC_URL`, `SPRING_R2DBC_URL`, `TYPEORM_*`, …) termasuk password-nya; barisnya tampil "Otomatis" dan tidak perlu diketik. Nilai yang diisi pengguna sendiri untuk variabel itu yang dipakai. Host-nya `host.docker.internal`: server ini dilihat dari dalam container (sama dengan `localhost` di server). Beberapa aplikasi milik pengguna yang sama boleh memakai database yang sama.
 - Host, port, nama database, dan password bisa dilihat dan disalin di halaman **Database**, misalnya untuk dibuka dari DBeaver dari jaringan yang diizinkan admin, atau lewat SSH tunnel (`ssh -N -L 5433:127.0.0.1:5432 <user>@<server>`, lalu `localhost:5433`).
+- **DBX** (opsional, dinyalakan admin di halaman **Server**) membuka semua database milik pengguna di klien web di tab baru. Setiap pengguna mendapat container sendiri dengan akun PostgreSQL-nya sendiri: 256 MB, read-only, tanpa internet, tidak menulis ke disk, berhenti setelah 15 menit tanpa kegiatan; paling banyak 3 yang menyala bersamaan. DBX memakai batas koneksi PostgreSQL pengguna itu, jadi terlalu banyak tab query di DBX bisa membuat aplikasinya sendiri kekurangan koneksi. DBX sebaiknya punya alamat sendiri di bawah domain hosting (`dbx.<domain hosting>`): browser lalu menjauhkan celah di DBX dari panel. Bila DBX meminta password atau tidak menjawab, buka lagi dari halaman **Database**.
 
 ## Rencana teknis
 

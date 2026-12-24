@@ -33,7 +33,10 @@ export async function renderDatabases(root) {
   const body = h("div", { class: "pb" });
   const countChip = h("span", { class: "chip" });
   const newBtn = h("button", { class: "btn pri", id: "dbNewBtn", type: "button" }, icon("plus"), "Buat database");
-  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Database"), h("p", {}, "PostgreSQL di server ini. Semua database milikmu memakai satu akun: ", h("span", { class: "mono" }, me.username), ".")), h("div", { class: "acts" }, countChip, newBtn)), body));
+  // A link, not window.open: DBX needs a moment to start and "#/dbx" waits for it in the new tab.
+  const dbxLink = info.dbx_enabled ? h("a", { class: "btn", id: "dbxOpen", href: "#/dbx", target: "_blank", rel: "noopener" }, "Buka di DBX", icon("external-link")) : null;
+  const dbxNote = info.dbx_enabled ? h("div", { class: "gnote", id: "dbxNote" }, icon("info"), h("span", {}, "DBX membuka semua databasemu di tab baru. Riwayat dan SQL yang disimpan di sana hilang saat DBX berhenti (15 menit tanpa kegiatan). Ekspor dan impor di DBX sampai sekitar 60 MB; untuk yang lebih besar pakai backup, export, dan restore di halaman ini.")) : null;
+  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Database"), h("p", {}, "PostgreSQL di server ini. Semua database milikmu memakai satu akun: ", h("span", { class: "mono" }, me.username), ".")), h("div", { class: "acts" }, countChip, dbxLink, newBtn)), body));
 
   const full = () => data.used >= data.limit;
   const blocked = () => full() || data.pg_down;
@@ -233,9 +236,10 @@ export async function renderDatabases(root) {
     countChip.textContent = `${data.used} dari ${data.limit} database`;
     newBtn.disabled = blocked();
     newBtn.title = full() ? "Batas database tercapai" : data.pg_down ? "PostgreSQL tidak bisa diakses" : "";
+    if (dbxLink) dbxLink.hidden = dbxNote.hidden = !data.databases.length || data.pg_down;
     if (top.parentNode !== body) fill(body, top, workSlot, bottom);
     const sel = data.databases.find((d) => d.id === selected);
-    fill(top, data.pg_down ? pgDownBanner() : null, h("div", { class: "dbgrid" }, data.databases.map(card), newCard()));
+    fill(top, data.pg_down ? pgDownBanner() : null, h("div", { class: "dbgrid" }, data.databases.map(card), newCard()), dbxNote);
     fill(bottom, sel ? [connCard(sel), backupCard(sel)] : null);
     if ((sel?.id ?? null) !== workID) {
       workID = sel?.id ?? null;

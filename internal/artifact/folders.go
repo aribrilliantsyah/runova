@@ -13,6 +13,8 @@ type DetectedFolder struct {
 	folders.Folder
 	Source string `json:"source"`
 	Key    string `json:"key"`
+	// Required marks a folder the app cannot run without (an image VOLUME).
+	Required bool `json:"required"`
 }
 
 // folderKeyWords mark a setting whose value is a folder the app writes to.

@@ -45,12 +45,19 @@ const (
 	ActDBTableDrop     = "db.table_drop"
 	ActDBRestoreUpload = "db.restore_upload"
 	ActDBExport        = "db.export"
+	ActDBDBX           = "db.dbx"
 	ActFileUpload      = "file.upload"
 	ActFileDelete      = "file.delete"
 	ActFileRename      = "file.rename"
 	ActFileMkdir       = "file.mkdir"
 	ActFileDownload    = "file.download"
+	ActRegistryAdd     = "registry.add"
+	ActRegistryDelete  = "registry.delete"
+	ActRegistryUpdate  = "registry.update"
 	ActLogView         = "log.view"
+	ActTelegramBot     = "telegram.bot"
+	ActTelegramLink    = "telegram.link"
+	ActTelegramUnlink  = "telegram.unlink"
 )
 
 type Activity struct {

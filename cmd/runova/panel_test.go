@@ -170,3 +170,26 @@ func TestPanelSetTrustedProxy(t *testing.T) {
 		t.Fatalf("proxies after clear = %v", v.TrustedProxies)
 	}
 }
+
+func TestPanelSetImages(t *testing.T) {
+	env := map[string]string{"RUNOVA_DATA": t.TempDir()}
+	r := runIn(t, env, "panel", "set", "--images", " ghcr.io/a/* , ghcr.io/b/c,")
+	if r.code != 0 || !strings.Contains(r.stdout, "Image allowlist: ghcr.io/a/*, ghcr.io/b/c") {
+		t.Fatalf("set images: %+v", r)
+	}
+	if v := panelSettings(t, env); !slices.Equal(v.ImagesAllowlist, []string{"ghcr.io/a/*", "ghcr.io/b/c"}) {
+		t.Fatalf("allowlist = %v", v.ImagesAllowlist)
+	}
+	if r := runIn(t, env, "panel", "set", "--images", "https://ghcr.io/a/b"); r.code != 1 || r.stderr == "" {
+		t.Fatalf("invalid pattern: %+v", r)
+	}
+	if v := panelSettings(t, env); len(v.ImagesAllowlist) != 2 {
+		t.Fatalf("a rejected command changed the allowlist: %v", v.ImagesAllowlist)
+	}
+	if r := runIn(t, env, "panel", "set", "--images", ""); r.code != 0 || !strings.Contains(r.stdout, "Image allowlist: none") {
+		t.Fatalf("clear: %+v", r)
+	}
+	if v := panelSettings(t, env); len(v.ImagesAllowlist) != 0 {
+		t.Fatalf("allowlist after clear = %v", v.ImagesAllowlist)
+	}
+}

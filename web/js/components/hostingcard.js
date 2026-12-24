@@ -37,7 +37,7 @@ function dnsHint(name, publicIP) {
   );
 }
 
-/** hostingCard() → {node, reload(), busy()}: the admin's list of hosting domains with its add form. */
+/** hostingCard() → {node, reload(), enabled()}: the admin's list of hosting domains with its add form. */
 export function hostingCard() {
   let state = { domains: [], public_ip: "" };
   const body = h("div", { class: "bd" });
@@ -152,5 +152,6 @@ export function hostingCard() {
       rows?.replaceChildren(...state.domains.map(rowFor));
     }
   }
-  return { node, reload };
+  const enabled = () => state.domains.filter((d) => d.enabled).map((d) => d.name);
+  return { node, reload, enabled };
 }

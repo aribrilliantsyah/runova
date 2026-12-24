@@ -129,7 +129,7 @@ func TestInfoForEveryUser(t *testing.T) {
 	e.addUser("budi", "budi-password-1", store.RoleUser)
 	if r := admin.do("PUT", "/api/settings", obj{
 		"default_quota":   obj{"apps": 3, "memory_mb": 1024, "databases": 3, "pg_connections": 20},
-		"upload_limit_mb": 200, "max_pending_uploads": 5, "port_min": 20000, "port_max": 20999, "public_ip": "203.0.113.15",
+		"upload_limit_mb": 200, "max_pending_uploads": 5, "port_min": 20000, "port_max": 20999, "public_ip": "203.0.113.15", "image_max_mb": 2048,
 		"runtimes": obj{"java8": false, "java17": true, "static": true},
 	}); r.status != 200 {
 		t.Fatalf("settings: %d %s", r.status, r.body)

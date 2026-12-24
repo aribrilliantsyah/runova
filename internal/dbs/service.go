@@ -439,6 +439,25 @@ func (s *Service) rolePassword(ctx context.Context, userID int64) (string, error
 	return string(plain), nil
 }
 
+// Login returns the user's PostgreSQL role, its password and the names of all
+// their databases, for a tool that connects as the user.
+func (s *Service) Login(ctx context.Context, u store.User) (role, password string, names []string, err error) {
+	list, err := s.Store.DatabasesByUser(ctx, u.ID)
+	if err != nil {
+		return "", "", nil, err
+	}
+	for _, d := range list {
+		names = append(names, d.Name)
+	}
+	if password, err = s.rolePassword(ctx, u.ID); err != nil {
+		return "", "", nil, err
+	}
+	return u.Username, password, names, nil
+}
+
+// Port is the port PostgreSQL listens on.
+func (s *Service) Port() int { return s.port() }
+
 // RotatePassword gives the user's role a new random password. PostgreSQL is
 // changed first and the stored password only after that succeeded, so a
 // failure leaves both unchanged. Owners of apps that use the user's

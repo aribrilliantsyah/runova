@@ -83,6 +83,11 @@ type serverStatus struct {
 		Stopped int `json:"stopped"`
 		Failed  int `json:"failed"`
 	} `json:"apps"`
+	// ImagesAllowlist and ImageMaxMB are the image deploy policy; ImagesBytes is
+	// the size of the images the apps run.
+	ImagesAllowlist []string `json:"images_allowlist"`
+	ImageMaxMB      int      `json:"image_max_mb"`
+	ImagesBytes     int64    `json:"images_bytes"`
 }
 
 // serverStatus reports dependency health, host capacity and what the apps have allocated.
@@ -134,7 +139,13 @@ func (s *server) serverStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if out.ImagesBytes, err = s.imagesBytes(ctx, list); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	out.ImagesAllowlist = []string{}
 	if settings, err := s.store.Settings(ctx); err == nil {
+		out.ImagesAllowlist, out.ImageMaxMB = settings.ImagesAllowlist, settings.ImageMaxMB
 		out.Host.IPAccess = ipAccess(settings.PublicIP, interfaceAddrs())
 		out.Host.LocalIP = out.Host.IPAccess.LocalIP
 	}
@@ -238,5 +249,6 @@ func (s *server) info(w http.ResponseWriter, r *http.Request) {
 		IPAccessLocal bool            `json:"ip_access_local"`
 		Runtimes      map[string]bool `json:"runtimes"`
 		PanelDomain   string          `json:"panel_domain"`
-	}{v.UploadLimitMB, v.PublicIP, acc.Host, acc.Local, v.Runtimes, v.PanelDomain})
+		DBXEnabled    bool            `json:"dbx_enabled"`
+	}{v.UploadLimitMB, v.PublicIP, acc.Host, acc.Local, v.Runtimes, v.PanelDomain, v.DBXEnabled})
 }

@@ -15,6 +15,7 @@ const LOGOS = {
   c: "/assets/vendor/devicon/c-original.svg",
   dotnet: "/assets/vendor/devicon/dotnetcore-original.svg",
   postgres: "/assets/vendor/devicon/postgresql-original.svg",
+  docker: "/assets/img/docker.svg", // devicon's Docker mark (MIT, web/vendor/licenses/devicon.txt)
 };
 
 /** Display names of the languages the server reports (artifact.Report.Language). */
@@ -30,6 +31,7 @@ const LANGUAGE_NAMES = {
   cpp: "C++",
   c: "C",
   dotnet: ".NET",
+  docker: "Docker",
 };
 
 /** Logos that are black on transparent and need inverting in the dark theme. */
@@ -40,7 +42,7 @@ const MONOCHROME = new Set(["rust"]);
  * a binary without one gets a neutral icon (muted, so it does not pass for a broken logo).
  */
 export function kindLogo(kind, language) {
-  const lang = language || (kind === "jar" ? "java" : "");
+  const lang = kind === "image" ? "docker" : language || (kind === "jar" ? "java" : "");
   if (LOGOS[lang] && LANGUAGE_NAMES[lang]) {
     return h("img", { src: LOGOS[lang], alt: "", class: MONOCHROME.has(lang) ? "inv" : "" });
   }
@@ -51,17 +53,23 @@ export const pgLogo = () => h("img", { src: LOGOS.postgres, alt: "" });
 
 export function runtimeLabel(app) {
   if (app.kind === "jar") return `Java ${app.java_version ?? ""}`.trim();
+  if (app.kind === "image") return "Image Docker";
   return app.kind === "static" ? "Binary statis" : "Binary glibc";
 }
 
 /** runtimeSub(app, language) → the card subtitle: "Go · Binary statis", "Kotlin · Java 21", "Java 21". */
 export function runtimeSub(app, language) {
   const runtime = runtimeLabel(app);
-  const name = LANGUAGE_NAMES[language];
+  const name = app.kind === "image" ? "" : LANGUAGE_NAMES[language];
   return name && !(app.kind === "jar" && language === "java") ? `${name} · ${runtime}` : runtime;
 }
 
-export function runtimeImage(app) {
+/** What a deployment is called in lists: the file, or the image reference of an image app. */
+export const artifactName = (d) => d.file_name || d.image_ref || "";
+
+/** runtimeImage(app, deployment): the base image the app runs on; an image app runs its own, pinned by digest. */
+export function runtimeImage(app, deployment) {
+  if (app.kind === "image") return deployment?.image_ref || "image Docker";
   if (app.kind === "jar") return `eclipse-temurin:${app.java_version}-jre`;
   return app.kind === "static" ? "gcr.io/distroless/static-debian12" : "ubuntu:26.04";
 }
@@ -104,6 +112,7 @@ export const RUNTIMES = [
   { id: "java25", label: "Java 25", image: "eclipse-temurin:25-jre", kind: "jar" },
   { id: "static", label: "Binary statis", image: "gcr.io/distroless/static-debian12", kind: "static" },
   { id: "glibc", label: "Binary glibc", image: "ubuntu:26.04", kind: "glibc" },
+  { id: "image", label: "Image Docker", image: "dari registry (daftar izin di server)", kind: "image", offByDefault: true },
 ];
 
 export const JAVA_VERSIONS = [8, 11, 17, 21, 25];

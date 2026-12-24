@@ -10,17 +10,21 @@ import (
 	"slices"
 
 	"runova/internal/caddy"
+	"runova/internal/imageref"
 )
 
 const caddyAdminPort = 2019
 
-var RuntimeIDs = []string{"java8", "java11", "java17", "java21", "java25", "static", "glibc"}
+var RuntimeIDs = []string{"java8", "java11", "java17", "java21", "java25", "static", "glibc", "image"}
 
 // MaxPGAllowedNets caps Settings.PGAllowedNets.
 const MaxPGAllowedNets = 20
 
 // MaxTrustedProxies caps Settings.TrustedProxies.
 const MaxTrustedProxies = 10
+
+// MaxImagePatterns caps Settings.ImagesAllowlist.
+const MaxImagePatterns = 20
 
 type Settings struct {
 	DefaultQuota  Quota `json:"default_quota"`
@@ -42,12 +46,22 @@ type Settings struct {
 	TrustedProxies []string `json:"trusted_proxies"`
 	// UpdateCheck lets the server look for a newer Runova release.
 	UpdateCheck bool `json:"update_check"`
+	// ImagesAllowlist lists the image patterns users may deploy. Only
+	// `runova panel set --images` changes it; the API keeps the stored value.
+	ImagesAllowlist []string `json:"images_allowlist"`
+	// ImageMaxMB caps the size of a deployed image.
+	ImageMaxMB int `json:"image_max_mb"`
+	// DBXEnabled lets users open their databases in DBX. DBXDomain is the host
+	// name it gets under a hosting domain; empty means below the panel's own
+	// address. A disabled DBX has no domain.
+	DBXEnabled bool   `json:"dbx_enabled"`
+	DBXDomain  string `json:"dbx_domain"`
 }
 
 func defaultSettings() Settings {
 	rt := make(map[string]bool, len(RuntimeIDs))
 	for _, id := range RuntimeIDs {
-		rt[id] = true
+		rt[id] = id != "image"
 	}
 	return Settings{
 		DefaultQuota:      Quota{Apps: 3, MemoryMB: 1024, Databases: 3, PGConnections: 20, DiskMB: 1024},
@@ -59,6 +73,8 @@ func defaultSettings() Settings {
 		PGAllowedNets:     []string{},
 		TrustedProxies:    []string{},
 		UpdateCheck:       true,
+		ImagesAllowlist:   []string{},
+		ImageMaxMB:        2048,
 	}
 }
 
@@ -94,6 +110,19 @@ func (s Settings) Validate() error {
 			return errors.New("Domain panel harus huruf kecil tanpa titik di akhir")
 		}
 	}
+	if s.DBXDomain != "" {
+		host, err := caddy.ValidateDomain(s.DBXDomain)
+		switch {
+		case err != nil:
+			return fmt.Errorf("alamat DBX: %w", err)
+		case host != s.DBXDomain:
+			return errors.New("Alamat DBX harus huruf kecil tanpa titik di akhir")
+		case !s.DBXEnabled:
+			return errors.New("Alamat DBX hanya berlaku saat DBX menyala")
+		case host == s.PanelDomain:
+			return errors.New("Alamat DBX tidak boleh sama dengan domain panel")
+		}
+	}
 	if s.PanelPort != 0 {
 		switch {
 		case s.PanelPort < 1024 || s.PanelPort > 65535:
@@ -110,6 +139,17 @@ func (s Settings) Validate() error {
 	for _, n := range s.PGAllowedNets {
 		if _, err := netip.ParsePrefix(n); err != nil {
 			return fmt.Errorf("Jaringan PostgreSQL tidak valid: %s", n)
+		}
+	}
+	if s.ImageMaxMB < 1 || s.ImageMaxMB > 20000 {
+		return errors.New("Batas ukuran image harus antara 1 dan 20000 MB")
+	}
+	if len(s.ImagesAllowlist) > MaxImagePatterns {
+		return fmt.Errorf("Pola image maksimal %d", MaxImagePatterns)
+	}
+	for _, p := range s.ImagesAllowlist {
+		if err := imageref.ValidPattern(p); err != nil {
+			return err
 		}
 	}
 	return s.validateTrustedProxies()
@@ -167,6 +207,9 @@ func (s *Store) SetSettings(ctx context.Context, v Settings) error {
 	}
 	if v.TrustedProxies == nil {
 		v.TrustedProxies = []string{}
+	}
+	if v.ImagesAllowlist == nil {
+		v.ImagesAllowlist = []string{}
 	}
 	raw, err := json.Marshal(v)
 	if err != nil {

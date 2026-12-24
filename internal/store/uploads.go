@@ -93,3 +93,25 @@ func (s *Store) ExpiredUploads(ctx context.Context, before int64) ([]Upload, err
 	}
 	return out, nil
 }
+
+// ImageUploads lists the user's waiting uploads that are registry images.
+func (s *Store) ImageUploads(ctx context.Context, userID int64) ([]Upload, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+uploadCols+` FROM uploads WHERE user_id = ? AND json_extract(report, '$.kind') = 'image' ORDER BY created_at`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list image uploads: %w", err)
+	}
+	defer rows.Close()
+	var out []Upload
+	for rows.Next() {
+		u, err := scanUpload(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list image uploads: %w", err)
+		}
+		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list image uploads: %w", err)
+	}
+	return out, nil
+}

@@ -1,0 +1,16 @@
+# Example image for Runova: multi-stage, non-root, data in /data, listens on $PORT.
+# Runova runs the container as a numeric non-root user with a read-only root filesystem,
+# so write only to /data (or a folder you save in the panel) and /tmp.
+FROM golang:1.23-alpine AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /out/app .
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /out/app /app
+# A numeric user. Runova runs the app under its own UID anyway, so the image must not need root.
+USER 10001
+# Keep state under /data: Runova mounts the app's saved folder there.
+ENV DATA_DIR=/data PORT=8080
+EXPOSE 8080
+ENTRYPOINT ["/app"]

@@ -54,7 +54,7 @@ func TestParseReserved(t *testing.T) {
 func TestReservedLabels(t *testing.T) {
 	has := func(l []string, s string) bool { return slices.Contains(l, s) }
 	got := apps.ReservedLabels([]string{"blog"}, "runova.porto.ex.id", "porto.ex.id")
-	for _, want := range []string{"www", "api", "mail", "smtp", "ftp", "admin", "panel", "runova", "ns1", "ns2", "localhost", "blog"} {
+	for _, want := range []string{"www", "api", "mail", "smtp", "ftp", "admin", "panel", "runova", "ns1", "ns2", "localhost", "dbx", "blog"} {
 		if !has(got, want) {
 			t.Errorf("missing %q in %v", want, got)
 		}

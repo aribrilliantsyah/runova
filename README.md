@@ -24,6 +24,7 @@
 ## What you get
 
 - **Upload a build, it runs.** Drop a `.jar` (Java, Kotlin, Scala, …) or a Linux binary (Go, Rust, C++, .NET, …). Runova reads the file, picks the right runtime, and starts it. No source code, no build step.
+- **Or deploy a Docker image.** Name an image from a registry (public, or private with a stored login), and Runova pins it by digest and runs it with the same isolation, quotas, zero-downtime deploys and rollback. An admin chooses which registries are allowed.
 - **Your own domain, HTTPS included.** Give an app an address like `billing.yourcompany.com`, or let your team pick names under a domain you registered once. Certificates are automatic.
 - **A database for every user.** PostgreSQL is installed for you. Each user creates databases in the panel, and the connection details are filled into the app automatically.
 - **Files and queries in the browser.** Browse, upload and download an app's files, look at tables, and run SQL without installing anything.

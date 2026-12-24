@@ -1,11 +1,14 @@
 package apps
 
 import (
+	"cmp"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"runova/internal/artifact"
 	"runova/internal/docker"
+	"runova/internal/imageref"
 	"runova/internal/store"
 )
 
@@ -38,6 +41,12 @@ func imageFor(app store.App, d store.Deployment) string {
 		return "eclipse-temurin:" + strconv.Itoa(v) + "-jre"
 	case artifact.KindStatic:
 		return staticImage
+	case artifact.KindImage:
+		r, err := imageref.Parse(d.ImageRef)
+		if err != nil || d.ImageDigest == "" {
+			return "" // rollout refuses it; never fall back to a base image
+		}
+		return r.Pinned(d.ImageDigest)
 	default:
 		return glibcImage
 	}
@@ -50,10 +59,12 @@ func imageFor(app store.App, d store.Deployment) string {
 func (s *Service) ContainerSpec(app store.App, user store.User, d store.Deployment, env []store.EnvEntry, dbEnv []string) docker.ContainerSpec {
 	file := appMount + "/" + d.FileName
 	cmd := []string{file}
+	image := app.Kind == artifact.KindImage
 	if app.Kind == artifact.KindJar {
 		cmd = append([]string{"java"}, strings.Fields(d.JVMOpts)...)
 		cmd = append(cmd, "-jar", file)
 	}
+	cmd = append(cmd, d.StartCmd...) // the program's own arguments; an image app is handled below
 
 	fromDB := make(map[string]bool, len(dbEnv))
 	for _, kv := range dbEnv {
@@ -72,7 +83,8 @@ func (s *Service) ContainerSpec(app store.App, user store.User, d store.Deployme
 		vars = append(vars, kv)
 	}
 	for _, e := range env {
-		if e.Value == "" && fromDB[e.Name] {
+		// An empty line of an image app means "not set": the image's own value stays.
+		if e.Value == "" && (fromDB[e.Name] || image) {
 			continue
 		}
 		set(e.Name, e.Value)
@@ -93,27 +105,52 @@ func (s *Service) ContainerSpec(app store.App, user store.User, d store.Deployme
 	set("HOME", "/tmp")
 
 	uid := strconv.Itoa(containerUID(user))
+	binds := append([]string{
+		d.ArtifactPath + ":" + file + ":ro",
+		s.appDataDir(user.Username, app.Name) + ":" + dataMount,
+	}, s.folderBinds(user, app)...)
+	workDir := dataMount
+	var entrypoint []string
+	if image {
+		// No artifact: the image brings its own program. A start command
+		// replaces the image's entrypoint (argv[0]) and command (the rest).
+		cmd, binds = nil, binds[1:]
+		// A folder inside the workspace (/data/x) is bound at its exact path too:
+		// Docker would otherwise mount an anonymous volume there for an image
+		// VOLUME /data/x, outside the disk quota and lost on every deploy.
+		// ensureWorkspace has created and chowned the source.
+		for _, f := range app.Folders {
+			if !f.Mount() {
+				binds = append(binds, filepath.Join(s.appDataDir(user.Username, app.Name), f.Dir)+":"+f.ContainerPath())
+			}
+		}
+		if len(d.StartCmd) > 0 {
+			entrypoint, cmd = d.StartCmd[:1], d.StartCmd[1:]
+			if len(cmd) == 0 {
+				cmd = nil
+			}
+		}
+		workDir = cmp.Or(d.Report.WorkingDir, "/")
+	}
 	return docker.ContainerSpec{
-		Image: imageFor(app, d),
-		Cmd:   cmd,
-		Env:   vars,
-		User:  uid + ":" + uid,
+		Image:      imageFor(app, d),
+		Entrypoint: entrypoint,
+		Cmd:        cmd,
+		Env:        vars,
+		User:       uid + ":" + uid,
 		Labels: map[string]string{
 			"runova.user":       user.Username,
 			"runova.app":        strconv.FormatInt(app.ID, 10),
 			"runova.deployment": strconv.FormatInt(d.ID, 10),
 		},
-		WorkingDir:   dataMount,
+		WorkingDir:   workDir,
 		Network:      networkName(user.ID),
 		InternalPort: d.InternalPort,
 		HostPort:     d.HostPort,
-		Binds: append([]string{
-			d.ArtifactPath + ":" + file + ":ro",
-			s.appDataDir(user.Username, app.Name) + ":" + dataMount,
-		}, s.folderBinds(user, app)...),
-		Tmpfs:       map[string]string{"/tmp": tmpOptions},
-		MemoryBytes: int64(app.MemoryMB) << 20,
-		ReadOnly:    true,
-		ExtraHosts:  []string{"host.docker.internal:host-gateway"},
+		Binds:        binds,
+		Tmpfs:        map[string]string{"/tmp": tmpOptions},
+		MemoryBytes:  int64(app.MemoryMB) << 20,
+		ReadOnly:     true,
+		ExtraHosts:   []string{"host.docker.internal:host-gateway"},
 	}
 }

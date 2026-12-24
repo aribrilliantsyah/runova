@@ -55,8 +55,11 @@ try {
 
   step("size preset and advanced options");
   check((await page.locator(".preset[data-size='m']").getAttribute("aria-pressed")) === "true", "a JAR starts at Sedang");
-  await page.click("#d-adv > summary");
-  await page.waitForSelector("#jopts");
+  check((await page.inputValue("#jopts")).includes("MaxRAMPercentage"), "JVM options are visible without opening Lanjutan");
+  await page.fill("#jopts", "Xmx256m");
+  await page.waitForSelector(".dmiss button:has-text('Opsi JVM harus diawali')");
+  await page.fill("#jopts", "-Xmx256m -Dmode=uji");
+  await page.fill("#args", '--spring.profiles.active=prod --judul "Toko Budi"');
 
   step("Deploy → live progress → Umum");
   check(!(await page.locator("#deploy").isDisabled()), "Deploy should be enabled");
@@ -66,6 +69,17 @@ try {
   await page.waitForURL(/#\/apps\/\d+$/, { timeout: 20000 });
   await page.waitForSelector("#appstatus:has-text('Berjalan')", { timeout: 20000 });
   step("app page shows Berjalan");
+
+  step("Lanjutan: the parameters come back as typed and can change");
+  const appUrl = page.url();
+  await page.goto(`${appUrl}/advanced`);
+  const args = page.locator("input[aria-label='Parameter program']");
+  await args.waitFor();
+  check((await args.inputValue()) === '--spring.profiles.active=prod --judul "Toko Budi"', `parameters: ${await args.inputValue()}`);
+  check((await page.inputValue("input[aria-label='Opsi JVM']")) === "-Xmx256m -Dmode=uji", "JVM options are kept");
+  await args.fill("--spring.profiles.active=dev");
+  await page.click("button:has-text('Simpan runtime')");
+  await page.waitForSelector("text=Runtime disimpan");
 
   step("list: card shows the app, quota tiles reflect it");
   await page.goto(`${srv.url}/#/apps`);

@@ -19,7 +19,9 @@ import (
 	"runova/internal/apps"
 	"runova/internal/auth"
 	"runova/internal/dbs"
+	"runova/internal/dbx"
 	"runova/internal/store"
+	"runova/internal/telegram"
 	"runova/internal/update"
 )
 
@@ -44,24 +46,32 @@ type Config struct {
 	Health Health
 	// Update serves GET /api/update; without it the endpoint is not registered.
 	Update *update.Checker
+	// DBX opens databases in DBX; without it (or without DBs) the feature does not exist.
+	DBX *dbx.Service
+	// Telegram serves the /api/telegram endpoints; without it they are not registered.
+	Telegram *telegram.Service
 }
 
 type server struct {
-	store    *store.Store
-	now      func() time.Time
-	dataDir  string
-	apps     *apps.Service
-	ctx      context.Context
-	idle     time.Duration
-	sessions *auth.Sessions
-	throttle *auth.Throttle
-	loginMu  sync.Mutex // serializes the login throttle's check-and-count
-	dbs      *dbs.Service
-	deploys  *sync.WaitGroup
-	stats    statsCache
-	health   Health
-	update   *update.Checker
-	views    sync.Map // "actor/app" → time.Time of the last recorded admin log view
+	store     *store.Store
+	now       func() time.Time
+	dataDir   string
+	apps      *apps.Service
+	ctx       context.Context
+	idle      time.Duration
+	sessions  *auth.Sessions
+	throttle  *auth.Throttle
+	loginMu   sync.Mutex // serializes the login throttle's check-and-count
+	dbs       *dbs.Service
+	deploys   *sync.WaitGroup
+	stats     statsCache
+	health    Health
+	update    *update.Checker
+	inspects  sync.Map // user ID → *inspectState of the image check in flight
+	telegram  *telegram.Service
+	dbx       *dbx.Service
+	dbxLogins dbxLogins
+	views     sync.Map // "actor/app" → time.Time of the last recorded admin log view
 }
 
 // New builds the API handler; every route lives under /api.
@@ -78,6 +88,8 @@ func New(cfg Config) http.Handler {
 		idle:     cfg.TerminalIdle,
 		health:   cfg.Health,
 		update:   cfg.Update,
+		dbx:      cfg.DBX,
+		telegram: cfg.Telegram,
 		sessions: &auth.Sessions{Store: cfg.Store, Now: cfg.Now},
 		throttle: &auth.Throttle{Store: cfg.Store, Now: cfg.Now},
 	}
@@ -124,23 +136,36 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/notifications/read", user(s.readNotifications))
 	if s.apps != nil {
 		s.appRoutes(mux, user)
+		s.imageRoutes(mux, user)
+		s.registryRoutes(mux, user)
 	}
 	if s.apps != nil {
 		s.hostingRoutes(mux, user, admin)
 	}
+	if s.telegram != nil {
+		s.telegramRoutes(mux, user, admin)
+	}
 	if s.dbs != nil {
 		s.dbRoutes(mux, user, admin)
+	}
+	if s.dbx != nil {
+		mux.HandleFunc("POST /api/dbx", user(s.openDBX))
+		mux.HandleFunc("GET /api/dbx", admin(s.dbxStatus))
 	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "Tidak ditemukan")
 	})
+	panel := sameOrigin(mux)
 	if cfg.Static != nil {
 		p := newPanel(cfg.Static)
 		p.routes(mux)
-		return p.stamp(sameOrigin(mux))
+		panel = p.stamp(panel)
 	}
-	return sameOrigin(mux)
+	if s.dbx != nil {
+		return s.splitDBX(panel)
+	}
+	return panel
 }
 
 // sameOrigin rejects state-changing requests whose Origin header names another host.

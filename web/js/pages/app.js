@@ -3,7 +3,7 @@ import { h, icon, poll, fill } from "/assets/js/dom.js";
 import { ctx } from "/assets/js/ctx.js";
 import { emptyState } from "/assets/js/components/list.js";
 import * as session from "/assets/js/session.js";
-import { kindLogo, runtimeLabel, runtimeSub } from "/assets/js/kinds.js";
+import { kindLogo, runtimeLabel, runtimeSub, artifactName } from "/assets/js/kinds.js";
 import { appState } from "/assets/js/components/deploytrace.js";
 import { ipHost } from "/assets/js/components/iphost.js";
 import { renderGeneral } from "/assets/js/pages/app/general.js";
@@ -125,7 +125,7 @@ export async function renderApp(root, params) {
         st.deployment ? h("a", { class: "btn sm ghost", href: page.path(`deployments/${st.deployment.id}`) }, st.live ? "Lihat progres" : "Lihat detail", icon("arrow-right")) : null,
       );
     }
-    subline.textContent = deployment ? `v${deployment.number} · ${deployment.file_name} · ${runtimeSub(app, language)}` : `${runtimeLabel(app)} · belum ada deployment aktif`;
+    subline.textContent = deployment ? `v${deployment.number} · ${artifactName(deployment)} · ${runtimeSub(app, language)}` : `${runtimeLabel(app)} · belum ada deployment aktif`;
     if (!page.mine) subline.textContent += ` · milik ${owner}`;
     const ip = ipHost(info);
     fill(links,

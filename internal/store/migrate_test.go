@@ -530,8 +530,8 @@ func TestMigration0006DropsCPUColumnsAndKeepsData(t *testing.T) {
 	if err := runMigrate(t, db, embeddedMigrations(), path); err != nil {
 		t.Fatal(err)
 	}
-	if v := version(t, db); v != 6 {
-		t.Fatalf("user_version = %d, want 6", v)
+	if v := version(t, db); v < 6 {
+		t.Fatalf("user_version = %d, want at least 6", v)
 	}
 	for table, gone := range map[string]string{"users": "quota_cpu_milli", "apps": "cpu_milli"} {
 		for _, c := range columns(t, db, table) {
@@ -551,5 +551,48 @@ func TestMigration0006DropsCPUColumnsAndKeepsData(t *testing.T) {
 	}
 	if got := backups(t, path); len(got) != 1 || !strings.Contains(got[0], ".bak-v5-") {
 		t.Fatalf("backups = %v, want one copy of schema 5", got)
+	}
+}
+
+func TestMigration0007KeepsVersion6DataAndAddsImageColumns(t *testing.T) {
+	db, path := rawDB(t)
+	upTo6 := fstest.MapFS{}
+	for _, name := range []string{"0001_init.sql", "0002_hosting_domains.sql", "0003_activity_search.sql", "0004_deploy_trace.sql", "0005_app_storage.sql", "0006_shared_cpu.sql"} {
+		body, err := fs.ReadFile(embeddedMigrations(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		upTo6[name] = &fstest.MapFile{Data: body}
+	}
+	if err := runMigrate(t, db, upTo6, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		INSERT INTO users(id, username, password_hash, role, quota_apps, quota_memory_mb, quota_databases, quota_pg_connections, quota_disk_mb, created_at)
+			VALUES(1, 'budi', 'x', 'user', 3, 1536, 2, 20, 4096, 7);
+		INSERT INTO apps(id, user_id, name, kind, internal_port, ip_port, memory_mb, status, created_at)
+			VALUES(1, 1, 'billing', 'jar', 8080, 20000, 512, 'running', 9);
+		INSERT INTO deployments(app_id, number, artifact_path, file_name, sha256, report, env_snapshot, internal_port, status, created_at)
+			VALUES(1, 1, '/a/b.jar', 'b.jar', 'ab', '{}', '', 8080, 'active', 10);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := runMigrate(t, db, embeddedMigrations(), path); err != nil {
+		t.Fatal(err)
+	}
+	if v := version(t, db); v < 7 {
+		t.Fatalf("user_version = %d, want at least 7", v)
+	}
+	if n := count(t, db, `SELECT count(*) FROM deployments WHERE file_name = 'b.jar' AND sha256 = 'ab' AND image_ref = '' AND image_digest = '' AND start_cmd = ''`); n != 1 {
+		t.Fatal("deployment row changed by the migration")
+	}
+	if n := count(t, db, `SELECT count(*) FROM apps WHERE name = 'billing' AND start_cmd = '' AND registry_credential_id IS NULL`); n != 1 {
+		t.Fatal("app row changed by the migration")
+	}
+	if n := count(t, db, `SELECT count(*) FROM pragma_table_info('registry_credentials')`); n != 6 {
+		t.Fatalf("registry_credentials has %d columns, want 6", n)
+	}
+	if got := backups(t, path); len(got) != 1 || !strings.Contains(got[0], ".bak-v6-") {
+		t.Fatalf("backups = %v, want one copy of schema 6", got)
 	}
 }

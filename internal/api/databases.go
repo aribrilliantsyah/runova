@@ -139,6 +139,7 @@ func (s *server) rotateDBPassword(w http.ResponseWriter, r *http.Request) {
 		dbError(w, r, err)
 		return
 	}
+	s.stopDBX(r.Context(), u.ID) // it holds the old password
 	s.record(r, u, store.ActDBPassword, u.Username, "")
 	writeJSON(w, http.StatusOK, okBody)
 }

@@ -3,6 +3,7 @@ import { h, icon, fill } from "/assets/js/dom.js";
 import { logStream } from "/assets/js/components/logstream.js";
 import { logView, fromServer } from "/assets/js/components/logview.js";
 import { problemCard } from "/assets/js/components/deploytrace.js";
+import { artifactName } from "/assets/js/kinds.js";
 
 /**
  * The Log tab. A running app streams its container live. Otherwise the newest log that
@@ -116,7 +117,7 @@ export function renderLogs(page) {
     picker.replaceChildren(...opts);
     picker.value = chosen == null ? "" : String(chosen);
     picker.hidden = deployments.length < 1;
-    fill(head, h("div", { class: "logtitle" }, h("b", {}, d ? `Log v${d.number}` : "Log"), d ? h("span", { class: "muted" }, d.file_name) : null), picker);
+    fill(head, h("div", { class: "logtitle" }, h("b", {}, d ? `Log v${d.number}` : "Log"), d ? h("span", { class: "muted" }, artifactName(d)) : null), picker);
   }
 
   picker.addEventListener("change", () => {

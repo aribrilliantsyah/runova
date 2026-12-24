@@ -32,6 +32,9 @@ type Fake struct {
 	next       int
 	calls      []string
 	images     map[string]bool
+	configs    map[string]docker.ImageConfig
+	infos      map[string]docker.DistributionInfo
+	removed    []string
 	containers map[string]*Container
 	subs       []*subscription
 
@@ -53,7 +56,7 @@ type subscription struct {
 }
 
 func New() *Fake {
-	return &Fake{images: map[string]bool{}, containers: map[string]*Container{}}
+	return &Fake{images: map[string]bool{}, configs: map[string]docker.ImageConfig{}, infos: map[string]docker.DistributionInfo{}, containers: map[string]*Container{}}
 }
 
 var _ docker.Engine = (*Fake)(nil)
@@ -177,10 +180,72 @@ func (f *Fake) PullImage(_ context.Context, ref string) error {
 	return nil
 }
 
+// AddImageConfig registers ref (as the registry knows it and as the engine
+// holds it): Distribution returns info, InspectImage returns cfg, and the image
+// counts as present.
+func (f *Fake) AddImageConfig(ref string, cfg docker.ImageConfig, info docker.DistributionInfo) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.images[ref] = true
+	f.configs[ref] = cfg
+	f.infos[ref] = info
+}
+
+// Removed returns the refs deleted through RemoveImage, in order.
+func (f *Fake) Removed() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.removed)
+}
+
+func (f *Fake) Distribution(_ context.Context, ref string, _ docker.RegistryAuth) (docker.DistributionInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("distribution %s", ref)
+	info, ok := f.infos[ref]
+	if !ok {
+		return docker.DistributionInfo{}, &docker.Error{Status: 404, Message: "No such image: " + ref}
+	}
+	return info, nil
+}
+
+func (f *Fake) PullImageWith(ctx context.Context, ref string, _ docker.PullOptions) error {
+	return f.PullImage(ctx, ref)
+}
+
+func (f *Fake) InspectImage(_ context.Context, ref string) (docker.ImageConfig, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cfg, ok := f.configs[ref]
+	if !ok {
+		return docker.ImageConfig{}, &docker.Error{Status: 404, Message: "No such image: " + ref}
+	}
+	return cfg, nil
+}
+
+func (f *Fake) RemoveImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("rmi %s", ref)
+	delete(f.images, ref)
+	delete(f.configs, ref)
+	delete(f.infos, ref)
+	f.removed = append(f.removed, ref)
+	return nil
+}
+
 func (f *Fake) EnsureNetwork(_ context.Context, name, subnet string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("network %s %s", name, subnet)
+	return f.EnsureNetworkErr
+}
+
+// EnsureInternalNetwork records "internal network <name> <subnet>".
+func (f *Fake) EnsureInternalNetwork(_ context.Context, name, subnet string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("internal network %s %s", name, subnet)
 	return f.EnsureNetworkErr
 }
 

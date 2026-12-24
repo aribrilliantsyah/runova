@@ -23,3 +23,11 @@ export RUNOVA_PG_DSN="host=127.0.0.1 port=$PG_PORT user=runova password=$PG_PASS
 export RUNOVA_PG_HBA="$STATE/hba.d/runova.conf"
 # The development process is not root, so it cannot chown app data folders to the container UID.
 export RUNOVA_DEV_CHMOD=1
+
+# Two local registries for the image scenarios: one open, one with a login (htpasswd).
+REG_CONTAINER=runova-e2e-registry
+REG_AUTH_CONTAINER=runova-e2e-registry-auth
+REG_PORT="${E2E_REGISTRY_PORT:-55001}"
+REG_AUTH_PORT="${E2E_REGISTRY_AUTH_PORT:-55002}"
+REG_USER=e2e
+REG_PASSWORD=e2e-registry-token-123

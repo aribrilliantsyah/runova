@@ -145,6 +145,7 @@ func (s *server) setPassword(w http.ResponseWriter, r *http.Request, id int64, p
 		}
 		return false
 	}
+	s.stopDBX(r.Context(), id)
 	if auth.FromContext(r.Context()).ID == id {
 		if err := s.sessions.Login(w, r, id); err != nil {
 			serverError(w, r, err)

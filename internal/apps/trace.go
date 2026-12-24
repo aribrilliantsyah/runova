@@ -6,13 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"runova/internal/artifact"
 	"runova/internal/docker"
+	"runova/internal/folders"
 	"runova/internal/store"
 )
 
@@ -269,10 +272,21 @@ func diagnose(app store.App, d store.Deployment, err error, lines []docker.LogLi
 			code := se.state.ExitCode
 			p.ExitCode = &code
 		}
-		return exitProblem(p, app, *se.state, lines, se.restarted)
+		p = exitProblem(p, app, *se.state, lines, se.restarted)
+		if app.Kind == artifact.KindImage && !se.state.OOMKilled && se.state.ExitCode != 137 {
+			if title, hint, ok := imageHint(lines, d.Report); ok {
+				p.Title, p.Hint = title, hint
+			}
+		}
+		return p
 	}
 	switch p.Step {
 	case stepImage:
+		if app.Kind == artifact.KindImage {
+			p.Title = "Image tidak bisa diunduh dari registry"
+			p.Hint = "Periksa referensi image, kredensial registry, dan apakah tag atau digest-nya masih ada di registry, lalu deploy ulang. Detail teknis ada di log deploy."
+			break
+		}
 		p.Title = "Image runtime tidak bisa disiapkan"
 		p.Hint = "Server perlu menjangkau Docker Hub untuk mengunduh image pertama kali. Periksa koneksi internet server, lalu deploy ulang."
 	case stepPrepare:
@@ -305,6 +319,55 @@ func diagnose(app store.App, d store.Deployment, err error, lines []docker.LogLi
 		p.Title = "Deploy gagal"
 	}
 	return p
+}
+
+var (
+	absPathRE    = regexp.MustCompile(`/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*`)
+	writeDeniedL = []string{"eacces", "permission denied", "read-only file system"}
+)
+
+// imageHint explains an image app that stopped for lack of root or because it
+// writes outside its saved folders, from the container's last output. ok is
+// false when the output matches neither.
+func imageHint(lines []docker.LogLine, report artifact.Report) (title, hint string, ok bool) {
+	for _, l := range lines {
+		low := strings.ToLower(l.Text)
+		if strings.Contains(low, "su-exec") || strings.Contains(low, "gosu") || strings.Contains(low, "setgroups") {
+			hint = "Image ini mengganti user lewat entrypoint-nya, padahal Runova menjalankan container sebagai user biasa. Isi Perintah start dengan perintah app-nya langsung"
+			if len(report.Cmd) > 0 {
+				hint += " (CMD image: " + strings.Join(report.Cmd, " ") + ")"
+			}
+			return "Entrypoint image butuh root", hint + ", lalu deploy ulang.", true
+		}
+	}
+	for _, l := range lines {
+		low := strings.ToLower(l.Text)
+		if !slices.ContainsFunc(writeDeniedL, func(s string) bool { return strings.Contains(low, s) }) {
+			continue
+		}
+		p := absPathRE.FindString(l.Text)
+		if p == "" {
+			continue
+		}
+		hint = fmt.Sprintf("App mencoba menulis ke %s, tetapi filesystem container hanya bisa ditulis di /data, /tmp, dan folder tersimpan.", p)
+		if dir := savedFolderFor(p); dir != "" {
+			hint += fmt.Sprintf(" Tambahkan %s sebagai folder tersimpan di tab Lanjutan, atau arahkan app ke /data, lalu deploy ulang.", dir)
+		} else {
+			hint += " Arahkan app menulis ke /data (atur lewat environment atau konfigurasi app), lalu deploy ulang."
+		}
+		return "App menulis ke folder yang tidak boleh ditulis", hint, true
+	}
+	return "", "", false
+}
+
+// savedFolderFor returns the nearest parent of p that can be a saved folder, or "".
+func savedFolderFor(p string) string {
+	for dir := path.Dir(p); dir != "/" && dir != "."; dir = path.Dir(dir) {
+		if f, err := folders.Parse(dir); err == nil && f.Mount() {
+			return dir
+		}
+	}
+	return ""
 }
 
 // healthHint explains a health timeout from the app's output: the port it

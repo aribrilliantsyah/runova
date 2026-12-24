@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"runova/internal/artifact"
 	"runova/internal/folders"
 	"runova/internal/store"
 )
@@ -149,13 +150,21 @@ func (s *Service) folderBinds(owner store.User, app store.App) []string {
 // checkFolders validates a folder list against the app's newest artifact.
 func (s *Service) checkFolders(ctx context.Context, app store.App, list []folders.Folder) ([]folders.Folder, error) {
 	file := ""
+	var report artifact.Report
 	if ds, err := s.Store.Deployments(ctx, app.ID); err != nil {
 		return nil, err
 	} else if len(ds) > 0 {
-		file = ds[0].FileName
+		file, report = ds[0].FileName, ds[0].Report
 	}
 	out, err := folders.Check(list, file)
 	if err != nil {
+		return nil, invalid("%s", err.Error())
+	}
+	raw := make([]string, len(list))
+	for i, f := range list {
+		raw[i] = f.Path
+	}
+	if err := requireImageFolders(app.Kind, report, out, raw); err != nil {
 		return nil, invalid("%s", err.Error())
 	}
 	return out, nil

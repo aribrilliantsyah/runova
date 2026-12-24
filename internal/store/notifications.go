@@ -25,10 +25,12 @@ type Notification struct {
 	Read   bool              `json:"read"`
 }
 
+// Notify adds n to the bell, and to the Telegram queue when the user linked a chat.
 func (s *Store) Notify(ctx context.Context, n Notification) error {
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO notifications(user_id, at, level, title, body, app_id, read) VALUES(?,?,?,?,?,?,0)`,
-		n.UserID, n.At, n.Level, n.Title, n.Body, n.AppID); err != nil {
+		`INSERT INTO notifications(user_id, at, level, title, body, app_id, read, telegram_pending)
+		 VALUES(?,?,?,?,?,?,0, EXISTS(SELECT 1 FROM telegram_chats WHERE user_id = ?))`,
+		n.UserID, n.At, n.Level, n.Title, n.Body, n.AppID, n.UserID); err != nil {
 		return fmt.Errorf("notify: %w", err)
 	}
 	return nil

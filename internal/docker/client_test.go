@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -286,6 +288,35 @@ func TestEnsureNetwork(t *testing.T) {
 	if b["Driver"] != "bridge" || jsonOf(b["Labels"]) != `{"runova":"1"}` ||
 		jsonOf(b["IPAM"]) != `{"Config":[{"Subnet":"172.30.1.0/24"}]}` {
 		t.Errorf("create body = %v", b)
+	}
+}
+
+func TestInternalNetworkAndFixedIP(t *testing.T) {
+	bodies := map[string]string{}
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.WriteHeader(404)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		bodies[r.URL.Path] = string(raw)
+		w.WriteHeader(201)
+		io.WriteString(w, `{"Id":"x"}`)
+	}))
+	if err := c.EnsureInternalNetwork(context.Background(), "runova-dbx-1", "172.30.255.16/28"); err != nil {
+		t.Fatal(err)
+	}
+	if b := bodies["/v1.44/networks/create"]; !strings.Contains(b, `"Internal":true`) {
+		t.Errorf("network body = %s", b)
+	}
+	_, err := c.CreateContainer(context.Background(), "x", ContainerSpec{
+		Image: "i", User: "100001:100001", MemoryBytes: 1, ReadOnly: true, Network: "runova-dbx-1", IP: "172.30.255.18",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := bodies["/v1.44/containers/create"]; !strings.Contains(b, `"EndpointsConfig":{"runova-dbx-1":{"IPAMConfig":{"IPv4Address":"172.30.255.18"}}}`) {
+		t.Errorf("container body = %s", b)
 	}
 }
 
@@ -602,5 +633,173 @@ func TestClearCPULimit(t *testing.T) {
 	}
 	if got := jsonOf(body); got != `{"CpuQuota":-1}` {
 		t.Fatalf("body = %s", got)
+	}
+}
+
+func TestDistribution(t *testing.T) {
+	var hdr []string
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hdr = append(hdr, r.Header.Get("X-Registry-Auth"))
+		if !strings.HasSuffix(r.URL.Path, "/json") || !strings.Contains(r.URL.Path, "/distribution/") {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		io.WriteString(w, `{"Descriptor":{"digest":"sha256:abc"},"Platforms":[{"architecture":"amd64","os":"linux"},{"architecture":"arm64","os":"linux"}]}`)
+	}))
+	auth := RegistryAuth{Username: "u", Password: "p", ServerAddress: "ghcr.io"}
+	info, err := c.Distribution(context.Background(), "ghcr.io/a/b:1", auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Digest != "sha256:abc" || len(info.Platforms) != 2 || info.Platforms[0] != (Platform{OS: "linux", Architecture: "amd64"}) {
+		t.Fatalf("info = %+v", info)
+	}
+	if _, err := c.Distribution(context.Background(), "ghcr.io/a/b:1", RegistryAuth{}); err != nil {
+		t.Fatal(err)
+	}
+	if hdr[0] != auth.Header() || hdr[0] == "" || hdr[1] != "" {
+		t.Fatalf("auth headers = %q", hdr)
+	}
+	raw, err := base64.URLEncoding.DecodeString(hdr[0])
+	if err != nil || !strings.Contains(string(raw), `"serveraddress":"ghcr.io"`) {
+		t.Fatalf("header decodes to %q (%v)", raw, err)
+	}
+}
+
+func TestPullImageWithLimit(t *testing.T) {
+	stream := func(w http.ResponseWriter, r *http.Request) {
+		for _, l := range []string{
+			`{"id":"l1","status":"Downloading","progressDetail":{"current":10,"total":629145600}}`,
+			`{"id":"l1","status":"Downloading","progressDetail":{"current":20,"total":629145600}}`,
+			`{"id":"l1","status":"Downloading","progressDetail":{"current":30,"total":629145600}}`,
+			`{"id":"l2","status":"Downloading","progressDetail":{"current":5,"total":629145600}}`,
+			`{"status":"done"}`,
+		} {
+			io.WriteString(w, l+"\n")
+		}
+	}
+	c := serve(t, http.HandlerFunc(stream))
+	err := c.PullImageWith(context.Background(), "ghcr.io/a/b@sha256:abc", PullOptions{MaxBytes: 1000 << 20})
+	if !errors.Is(err, ErrImageTooLarge) {
+		t.Fatalf("err = %v, want ErrImageTooLarge", err)
+	}
+	var calls int
+	var done, total int64
+	err = c.PullImageWith(context.Background(), "ghcr.io/a/b@sha256:abc", PullOptions{MaxBytes: 2000 << 20, Platform: "linux/amd64",
+		Progress: func(d, t int64) { calls++; done, total = d, t }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls == 0 || total != 2*629145600 || done != 35 {
+		t.Fatalf("progress calls=%d done=%d total=%d", calls, done, total)
+	}
+}
+
+func TestPullImageWithRequest(t *testing.T) {
+	var q url.Values
+	var hdr string
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q, hdr = r.URL.Query(), r.Header.Get("X-Registry-Auth")
+		io.WriteString(w, `{"status":"done"}`+"\n")
+	}))
+	auth := RegistryAuth{Username: "u", Password: "p"}
+	if err := c.PullImageWith(context.Background(), "ghcr.io/a/b@sha256:abc", PullOptions{Auth: auth, Platform: "linux/amd64"}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Get("fromImage") != "ghcr.io/a/b" || q.Get("tag") != "sha256:abc" || q.Get("platform") != "linux/amd64" || hdr != auth.Header() {
+		t.Fatalf("query=%v hdr=%q", q, hdr)
+	}
+}
+
+// Registries and the Engine may echo what they were sent; none of it may reach
+// the error a caller logs or shows.
+func TestPullErrorHasNoToken(t *testing.T) {
+	auth := RegistryAuth{Username: "robot", Password: "s3cr3t-token-xyz", ServerAddress: "ghcr.io"}
+	echo := func(w http.ResponseWriter, r *http.Request) string {
+		return "unauthorized: authentication required (" + r.Header.Get("X-Registry-Auth") + ") password=" + auth.Password
+	}
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "unauthorized") {
+			t.Fatalf("err = %v, want an unauthorized error", err)
+		}
+		for _, bad := range []string{auth.Password, auth.Header()} {
+			if strings.Contains(err.Error(), bad) {
+				t.Fatalf("error leaks credentials: %v", err)
+			}
+		}
+	}
+	t.Run("stream", func(t *testing.T) {
+		c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := json.Marshal(map[string]string{"error": echo(w, r)})
+			w.Write(append(b, '\n'))
+		}))
+		check(t, c.PullImageWith(context.Background(), "ghcr.io/a/b:1", PullOptions{Auth: auth}))
+	})
+	t.Run("status", func(t *testing.T) {
+		c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(401)
+			b, _ := json.Marshal(map[string]string{"message": echo(w, r)})
+			w.Write(b)
+		}))
+		check(t, c.PullImageWith(context.Background(), "ghcr.io/a/b:1", PullOptions{Auth: auth}))
+		_, err := c.Distribution(context.Background(), "ghcr.io/a/b:1", auth)
+		check(t, err)
+	})
+}
+
+func TestInspectImage(t *testing.T) {
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"Id":"sha256:id1","Os":"linux","Architecture":"amd64","Size":1234,"Config":{"User":"1000","WorkingDir":"/app","Entrypoint":["/bin/app"],"Cmd":["serve"],"Env":["A=1"],"ExposedPorts":{"8080/tcp":{},"53/udp":{}},"Volumes":{"/data":{}}}}`)
+	}))
+	got, err := c.InspectImage(context.Background(), "ghcr.io/a/b@sha256:abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Platform != (Platform{OS: "linux", Architecture: "amd64"}) || got.ID != "sha256:id1" || got.Size != 1234 || got.User != "1000" || got.WorkingDir != "/app" ||
+		jsonOf(got.Entrypoint) != `["/bin/app"]` || jsonOf(got.Cmd) != `["serve"]` || jsonOf(got.Env) != `["A=1"]` ||
+		jsonOf(got.ExposedPorts) != `["53/udp","8080/tcp"]` || jsonOf(got.Volumes) != `["/data"]` {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestCreateContainerEntrypoint(t *testing.T) {
+	var body map[string]any
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = nil
+		json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(201)
+		io.WriteString(w, `{"Id":"x"}`)
+	}))
+	spec := ContainerSpec{Image: "img", User: "100001:100001", MemoryBytes: 1 << 28, ReadOnly: true}
+	spec.Entrypoint, spec.Cmd = []string{"/bin/app"}, []string{"serve"}
+	if _, err := c.CreateContainer(context.Background(), "x", spec); err != nil {
+		t.Fatal(err)
+	}
+	if jsonOf(body["Entrypoint"]) != `["/bin/app"]` || jsonOf(body["Cmd"]) != `["serve"]` {
+		t.Fatalf("body = %v", body)
+	}
+	spec.Entrypoint, spec.Cmd = nil, nil
+	if _, err := c.CreateContainer(context.Background(), "x", spec); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["Entrypoint"]; ok {
+		t.Errorf("Entrypoint sent when unset: %v", body["Entrypoint"])
+	}
+	if v, ok := body["Cmd"]; !ok || v != nil {
+		t.Errorf("Cmd = %v (present=%v), want null", v, ok)
+	}
+}
+
+func TestRemoveImage(t *testing.T) {
+	var method, raw, force string
+	c := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, raw, force = r.Method, r.URL.EscapedPath(), r.URL.Query().Get("force")
+		io.WriteString(w, `[]`)
+	}))
+	if err := c.RemoveImage(context.Background(), "ghcr.io/a/b@sha256:abc"); err != nil {
+		t.Fatal(err)
+	}
+	if method != "DELETE" || raw != "/v1.44/images/ghcr.io%2Fa%2Fb@sha256:abc" || force != "" {
+		t.Fatalf("%s %s force=%q", method, raw, force)
 	}
 }

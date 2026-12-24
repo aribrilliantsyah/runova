@@ -3,6 +3,7 @@ import { h, icon, fmtMB, fmtNum, fmtSize, fmtTime, pct, bar, clear, poll, fill }
 import { act } from "/assets/js/components/act.js";
 import { dialog } from "/assets/js/components/dialog.js";
 import { hostingCard } from "/assets/js/components/hostingcard.js";
+import { telegramCard } from "/assets/js/pages/telegram.js";
 import { quotaForm } from "/assets/js/components/quotaform.js";
 import { RUNTIMES } from "/assets/js/kinds.js";
 import { toast } from "/assets/js/toast.js";
@@ -38,8 +39,10 @@ function service(ic, name, ok, detail, errText) {
 export async function renderServer(root) {
   let st = null;
   let upd = null;
+  let dbx = null;
   let settings = await api.get("/api/settings");
   const hosting = hostingCard();
+  const telegram = telegramCard();
   const view = h("div", { class: "pb srv" });
   const sub = h("p", {}, "Memuat…");
   root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Server"), sub)), view));
@@ -189,12 +192,13 @@ export async function renderServer(root) {
       "div",
       { class: "rt", id: "rtlist" },
       RUNTIMES.map((r) => {
-        const sw = h("button", { class: "sw", type: "button", role: "switch", "aria-checked": String(settings.runtimes[r.id] !== false), "aria-label": r.label });
+        // Image Docker is off until the admin turns it on; the others are on unless switched off.
+        const sw = h("button", { class: "sw", type: "button", role: "switch", "aria-checked": String(r.offByDefault ? settings.runtimes[r.id] === true : settings.runtimes[r.id] !== false), "aria-label": r.label });
         sw.addEventListener("click", () => {
           const on = sw.getAttribute("aria-checked") !== "true";
           act(sw, () => save(null, { runtimes: { ...settings.runtimes, [r.id]: on } }, `${r.label} ${on ? "diizinkan" : "dimatikan"}`));
         });
-        return h("div", { class: "rtitem" }, h("span", { class: "rtlogo" }, icon(r.kind === "jar" ? "coffee" : "binary")), h("div", {}, h("b", {}, r.label), h("small", {}, r.image)), sw);
+        return h("div", { class: "rtitem" }, h("span", { class: "rtlogo" }, icon(r.kind === "jar" ? "coffee" : r.kind === "image" ? "container" : "binary")), h("div", {}, h("b", {}, r.label), h("small", {}, r.image)), sw);
       }),
     );
 
@@ -254,8 +258,94 @@ export async function renderServer(root) {
           saveServer,
         ),
       ),
-      card("Yang boleh dijalankan", "Matikan untuk melarang deploy baru dengan runtime itu.", runtimes, null, { class: "card rtcard" }),
+      card("Yang boleh dijalankan", "Matikan untuk melarang deploy baru dengan runtime itu. Image Docker mati sampai dinyalakan di sini.", runtimes, null, { class: "card rtcard" }),
+      imageCard(),
+      dbxCard(),
     ];
+  }
+
+  // Fails while Docker is down, which this page has to show.
+  async function loadDBX() {
+    dbx = await api.get("/api/dbx").catch(() => null);
+  }
+
+  function dbxState() {
+    if (!settings.dbx_enabled) return h("span", { class: "chip" }, "Mati");
+    if (!dbx) return h("span", { class: "chip err" }, "Tidak diketahui");
+    if (dbx.ready) return h("span", { class: "chip ok" }, "Siap");
+    if (dbx.pull.error) return h("span", { class: "chip err" }, "Gagal");
+    return h("span", { class: "chip" }, "Mengunduh…");
+  }
+
+  // DBX: where it opens and whether it may. Without a hosting domain it can only sit on the panel's own address.
+  function dbxCard() {
+    const hosts = hosting.enabled();
+    const domain = h("input", { class: "f mono", id: "dbx-domain", "aria-label": "Alamat DBX", spellcheck: "false", value: settings.dbx_domain || (hosts[0] ? `dbx.${hosts[0]}` : ""), disabled: !hosts.length && !settings.dbx_domain });
+    const patch = (on) => ({ dbx_enabled: on, dbx_domain: on ? domain.value.trim().toLowerCase() : "" });
+    const sw = h("button", { class: "sw", id: "dbx-sw", type: "button", role: "switch", "aria-checked": String(settings.dbx_enabled), "aria-label": "Buka database di DBX" });
+    sw.addEventListener("click", () => {
+      const on = !settings.dbx_enabled;
+      act(sw, async () => {
+        await save(null, patch(on), on ? "DBX dinyalakan" : "DBX dimatikan");
+        await watchDBX();
+      });
+    });
+    const saveDomain = h("button", { class: "btn dark", type: "button" }, dbx?.pull.error ? "Coba lagi" : "Simpan alamat");
+    saveDomain.addEventListener("click", () => act(saveDomain, async () => {
+      await save(null, patch(true), "Setelan DBX disimpan");
+      await watchDBX();
+    }));
+    const p = dbx?.pull;
+    const loading = settings.dbx_enabled && dbx && !dbx.ready;
+    const onPanel = !settings.dbx_domain && (settings.dbx_enabled || !hosts.length);
+    const body = [
+      h("div", { class: "setting" }, h("div", {}, h("b", {}, "Buka database di DBX"), h("div", { class: "d" }, "Saat dinyalakan, server mengunduh image DBX (sekitar 430 MB). Paling banyak 3 pengguna bersamaan, masing-masing 256 MB RAM di luar kuota.")), h("div", { class: "ctl" }, sw)),
+      loading && p.active ? h("div", { class: "fld", id: "dbx-pull" }, h("label", {}, p.total ? `Mengunduh image: ${size(p.done / MB)} dari ${size(p.total / MB)}` : "Mengunduh image…"), bar(pct(p.done, p.total))) : null,
+      loading && p.error ? h("div", { class: "gnote", id: "dbx-error" }, icon("triangle-alert"), h("span", {}, p.error)) : null,
+      field("Alamat DBX", domain, hosts.length || settings.dbx_domain ? "Satu nama di bawah domain hosting yang aktif. Mengganti alamat menutup DBX yang sedang dipakai." : "Daftarkan domain hosting dulu supaya DBX mendapat alamat sendiri."),
+      onPanel ? h("div", { class: "gnote", id: "dbx-risk" }, icon("triangle-alert"), h("span", {}, "Tanpa domain hosting, DBX dibuka di alamat panel ini juga. Celah keamanan di DBX bisa ikut membahayakan panel; pakai domain hosting bila memungkinkan.")) : null,
+    ];
+    return h("section", { class: "card", id: "dbxcard" }, h("header", {}, h("div", {}, h("h3", {}, "DBX"), h("p", {}, "Klien database di browser. Tiap pengguna hanya melihat databasenya sendiri.")), h("div", { class: "r" }, dbxState())), h("div", { class: "bd" }, body), settings.dbx_enabled ? h("footer", {}, saveDomain) : null);
+  }
+
+  // Follows the image download more closely than the page's own polling does.
+  let watching = false;
+  async function watchDBX() {
+    dbx = await api.get("/api/dbx");
+    paintDBX();
+    if (watching) return;
+    watching = true;
+    try {
+      while (view.isConnected && settings.dbx_enabled && !dbx.ready && !dbx.pull.error) {
+        await new Promise((r) => setTimeout(r, 1500));
+        dbx = await api.get("/api/dbx");
+        paintDBX();
+      }
+    } catch {
+      // the page's polling picks it up again
+    } finally {
+      watching = false;
+    }
+  }
+
+  function paintDBX() {
+    const old = view.querySelector("#dbxcard");
+    if (old && !(old.contains(document.activeElement) && document.activeElement.matches("input"))) old.replaceWith(dbxCard());
+  }
+
+  // Image deploys: the allowlist is the server owner's decision and only changes from the command line.
+  function imageCard() {
+    const allow = st?.images_allowlist || [];
+    const max = h("input", { class: "f", id: "img-max", type: "number", min: "1", max: "20000", "aria-label": "Batas ukuran image (MB)", value: String(settings.image_max_mb), style: { "max-width": "160px" } });
+    const saveMax = h("button", { class: "btn dark", type: "button" }, "Simpan batas");
+    saveMax.addEventListener("click", () => save(saveMax, { image_max_mb: Number(max.value) }, "Batas ukuran image disimpan"));
+    const body = [
+      h("div", { class: "fld" }, h("label", {}, "Image yang diizinkan"), allow.length ? h("ul", { class: "imgallow", id: "imgallow" }, allow.map((p) => h("li", { class: "mono" }, p))) : h("p", { class: "muted", id: "imgallow" }, "Belum ada. Deploy image ditolak sampai daftar diisi."),
+        h("div", { class: "hint" }, "Daftar ini hanya bisa diubah dari server, bukan dari panel. Contoh: ", h("code", {}, "sudo runova panel set --images 'ghcr.io/perusahaan/*,ghcr.io/darktama/nineguard'"), ". * cocok dengan satu bagian path; tanpa tag cocok dengan semua tag. Berlaku tanpa restart.")),
+      h("div", { class: "fld" }, h("label", { for: "img-max" }, "Batas ukuran per image (MB)"), max, h("div", { class: "hint" }, "Ukuran terkompresi sebagai angka dari registry; image yang lebih besar ditolak saat diperiksa.")),
+      stat("container", "Image yang dipakai app", size((st?.images_bytes || 0) / MB), "tiap digest dihitung sekali", null, { id: "images" }),
+    ];
+    return h("section", { class: "card", id: "imgcard" }, h("header", {}, h("div", {}, h("h3", {}, "Deploy image"), h("p", {}, "Image dari registry, dengan isolasi dan kuota yang sama seperti JAR dan binary."))), h("div", { class: "bd" }, body), h("footer", {}, saveMax));
   }
 
   async function save(btn, patch, okMessage) {
@@ -270,11 +360,11 @@ export async function renderServer(root) {
 
   function paint() {
     if (!st) return;
-    fill(view, ...paintStatus(), hosting.node, ...settingsCards());
+    fill(view, ...paintStatus(), hosting.node, ...settingsCards(), telegram.node);
   }
 
   async function refreshStatus() {
-    [st] = await Promise.all([api.get("/api/server"), hosting.reload(), loadUpdate()]);
+    [st] = await Promise.all([api.get("/api/server"), hosting.reload(), telegram.reload(), loadUpdate(), loadDBX()]);
     sub.textContent = `${st.host.hostname} · ${st.host.os} · ${st.host.arch}`;
     const focus = document.activeElement;
     if (view.contains(focus) && focus.matches("input,textarea,select")) {

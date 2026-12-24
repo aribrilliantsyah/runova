@@ -3,6 +3,9 @@ import { h, icon, fmtMB, fmtSize, fmtBytes, fmtTime, fmtDateTime, pct, bar, init
 import { ctx } from "/assets/js/ctx.js";
 import { kindLogo, runtimeSub, statusOf } from "/assets/js/kinds.js";
 import { emptyState } from "/assets/js/components/list.js";
+import { act } from "/assets/js/components/act.js";
+import { dialog, confirm } from "/assets/js/components/dialog.js";
+import { toast } from "/assets/js/toast.js";
 
 const POLL_MS = 5000;
 const ORDER = { failed: 0, deploying: 1, starting: 2, running: 3, stopped: 4 };
@@ -109,4 +112,101 @@ export async function renderUser(root, params) {
     return null;
   }
   return poll(() => load().catch(() => {}), POLL_MS);
+}
+
+/**
+ * #/account: the signed-in user's registry logins, which image deploys use to pull private images.
+ * A token is typed into the password field and sent once; the server never returns it, so nothing
+ * here can show it again. Rotating a token asks for a new one in a dialog that starts empty.
+ */
+export async function renderAccount(root) {
+  const list = h("ul", { class: "reglist", id: "reg-list" });
+  const input = (id, label, attrs = {}) => h("input", { class: "f mono", id, "aria-label": label, autocomplete: "off", spellcheck: "false", ...attrs });
+  const host = input("reg-host", "Host registry", { placeholder: "ghcr.io" });
+  const username = input("reg-user", "Username");
+  const token = input("reg-token", "Token", { type: "password", placeholder: "Token akses (read:packages)", autocomplete: "new-password" });
+  const add = h("button", { class: "btn dark", id: "reg-add", type: "button" }, icon("plus"), "Simpan kredensial");
+  const field = (label, el, hint) => h("div", { class: "fld" }, h("label", { for: el.id }, label), el, hint ? h("div", { class: "hint" }, hint) : null);
+  root.append(
+    h(
+      "section",
+      { id: "v-account" },
+      h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Registry"), h("p", {}, "Login untuk mengambil image privat saat deploy. Satu kredensial per registry."))),
+      h(
+        "div",
+        { class: "pb" },
+        h(
+          "section",
+          { class: "card", id: "reg" },
+          h("header", {}, h("div", {}, h("h3", {}, "Tambah kredensial"), h("p", {}, "Token disimpan terenkripsi dan tidak pernah ditampilkan lagi. Pakai token yang hanya bisa membaca image."))),
+          h("div", { class: "bd" }, h("div", { class: "cfgform" }, h("div", { class: "two" }, field("Host registry", host, "Tanpa https:// dan tanpa path, misalnya ghcr.io."), field("Username", username)), field("Token", token))),
+          h("footer", { class: "cfoot" }, h("span", { class: "spacer" }), add),
+        ),
+        h("section", { class: "card" }, h("header", {}, h("div", {}, h("h3", {}, "Kredensial tersimpan"))), list),
+      ),
+    ),
+  );
+
+  async function load() {
+    const creds = await api.get("/api/registry-credentials");
+    fill(list, creds.length ? creds.map(row) : h("li", { class: "regempty" }, "Belum ada kredensial. Image publik tidak membutuhkannya."));
+  }
+
+  function row(c) {
+    const rotate = h("button", { class: "btn sm", type: "button" }, icon("key-round"), "Ganti token");
+    rotate.addEventListener("click", () => rotateDialog(c));
+    const del = h("button", { class: "btn sm ghost", type: "button" }, icon("trash-2"), "Hapus");
+    del.addEventListener("click", () => deleteDialog(c));
+    return h("li", { "data-host": c.host, "data-id": String(c.id) }, h("div", { class: "regwho" }, h("b", { class: "mono" }, c.host), h("span", { class: "muted" }, c.username), h("small", { class: "faint" }, `ditambah ${fmtTime(c.created_at)}`)), h("span", { class: "rowacts" }, rotate, del));
+  }
+
+  function rotateDialog(c) {
+    const user = h("input", { class: "f mono", "aria-label": "Username", value: c.username, autocomplete: "off", spellcheck: "false" });
+    const next = h("input", { class: "f mono", type: "password", "aria-label": "Token baru", autocomplete: "new-password" });
+    return dialog({
+      title: `Ganti token ${c.host}`,
+      submit: "Simpan token",
+      body: [
+        h("p", { class: "hint" }, "Token lama diganti. App yang memakai kredensial ini langsung memakai token baru saat mengambil image berikutnya."),
+        h("div", { class: "fld" }, h("label", {}, "Username"), user),
+        h("div", { class: "fld" }, h("label", {}, "Token baru"), next),
+      ],
+      onSubmit: async () => {
+        if (!next.value) throw new Error("Isi token baru");
+        await api.put(`/api/registry-credentials/${c.id}`, { username: user.value, token: next.value });
+        toast("Token diganti");
+        await load();
+        return true;
+      },
+    });
+  }
+
+  function deleteDialog(c) {
+    return confirm({
+      title: "Hapus kredensial?",
+      message: `Login ${c.host} untuk ${c.username} dihapus. Image yang sudah ada di server tetap bisa dipakai; mengambil image privat lagi butuh kredensial baru.`,
+      submit: "Hapus",
+      danger: true,
+      onSubmit: async () => {
+        await api.del(`/api/registry-credentials/${c.id}`);
+        toast("Kredensial dihapus");
+        await load();
+        return true;
+      },
+    });
+  }
+
+  add.addEventListener("click", () =>
+    act(add, async () => {
+      await api.post("/api/registry-credentials", { host: host.value, username: username.value, token: token.value });
+      host.value = username.value = token.value = "";
+      await load();
+    }, "Kredensial disimpan"),
+  );
+  try {
+    await load();
+  } catch (e) {
+    fill(list, h("li", { class: "regempty" }, e.message));
+  }
+  return null;
 }

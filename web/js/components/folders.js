@@ -37,15 +37,16 @@ export function folderList({ appName, detected = [], folders = null, onChange })
     for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
   }
 
-  function addRow({ path = "", dir = "", source = "", key = "", on = true, fixedDir = false }) {
-    const check = h("input", { type: "checkbox", checked: on, "aria-label": `Simpan ${path || "folder ini"}` });
+  function addRow({ path = "", dir = "", source = "", key = "", on = true, fixedDir = false, required = false }) {
+    // A required folder (an image's VOLUME) stays ticked: the image cannot run without it.
+    const check = h("input", { type: "checkbox", checked: on || required, disabled: required, "aria-label": `Simpan ${path || "folder ini"}`, title: required ? "Wajib: image ini menandainya sebagai VOLUME" : null });
     const input = h("input", { class: "f mono", value: path, placeholder: "./storage atau /app/storage", spellcheck: "false", autocomplete: "off", "aria-label": "Path di aplikasi" });
     const label = h("span", { class: "mono fldto" });
     const note = h("small", { class: "fldnote" });
     const origin = source
-      ? h("span", { class: "chip fldsrc", title: `Terdeteksi di ${SOURCES[source] || source}${key ? ` (${key})` : ""}` }, "terdeteksi")
+      ? h("span", { class: "chip fldsrc", title: `Terdeteksi di ${SOURCES[source] || source}${key ? ` (${key})` : ""}` }, required ? "wajib" : "terdeteksi")
       : h("span", { class: "chip fldsrc", title: "Ditambahkan sendiri" }, "manual");
-    const rm = h("button", { class: "ibtn", type: "button", "aria-label": "Hapus baris", title: "Hapus dari daftar" }, icon("x"));
+    const rm = h("button", { class: "ibtn", type: "button", "aria-label": "Hapus baris", title: "Hapus dari daftar", hidden: required }, icon("x"));
     let ownDir = fixedDir ? dir : "";
     const row = {
       on: () => check.checked,
@@ -104,7 +105,7 @@ export function folderList({ appName, detected = [], folders = null, onChange })
   const start = folders ?? detected;
   for (const f of start) {
     const d = bySource.get(f.path);
-    addRow({ path: f.path, dir: f.dir, source: d?.source, key: d?.key, fixedDir: true });
+    addRow({ path: f.path, dir: f.dir, source: d?.source, key: d?.key, fixedDir: true, required: d?.required });
   }
   if (folders) {
     for (const d of detected) if (!folders.some((f) => f.path === d.path)) addRow({ ...d, on: false, fixedDir: true });

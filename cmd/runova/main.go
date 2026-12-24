@@ -19,8 +19,10 @@ import (
 	"runova/internal/caddy"
 	"runova/internal/config"
 	"runova/internal/dbs"
+	"runova/internal/dbx"
 	"runova/internal/secret"
 	"runova/internal/store"
+	"runova/internal/telegram"
 	"runova/web"
 )
 
@@ -43,6 +45,9 @@ const usage = `Usage: runova <command>
   panel set --trusted-proxy <ip/cidr>
                                  trust X-Forwarded-For from a proxy in front of Runova, such as nginx
                                  (repeat for several; "" clears; may be combined with the other options)
+  panel set --images <pattern>[,<pattern>...]
+                                 image patterns users may deploy, such as ghcr.io/acme/*
+                                 ("" clears; may be combined with the other options)
 `
 
 // version is set at build time with -ldflags "-X main.version=<versi>".
@@ -174,8 +179,25 @@ func serve(cfg config.Config, stderr io.Writer) int {
 	go syncer.Run(ctx)
 	go svc.WatchDomains(ctx)
 	go svc.WatchDisk(ctx)
-	go cleanupLoop(ctx, st, cfg.DataDir)
+	go cleanupLoop(ctx, st, svc, cfg.DataDir)
 	go dbSvc.RunSchedule(ctx)
+	dbxSvc := &dbx.Service{Engine: engine, DBs: dbSvc}
+	if cfg.FakeBackends {
+		if dbxSvc.Address, err = fakeDBX(ctx); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
+	// Containers of an earlier process are useless: their passwords were in its memory.
+	if err := dbxSvc.Clean(ctx); err != nil {
+		log.Error("remove old dbx containers", "err", err)
+	}
+	if v, err := st.Settings(ctx); err == nil && v.DBXEnabled {
+		go dbxSvc.Prepare(ctx) // a Runova update may pin a new DBX
+	}
+	go dbxSvc.Run(ctx)
+	tg := &telegram.Service{Store: st, Box: box, API: cfg.TelegramAPI}
+	go tg.Run(ctx)
 	updates := newUpdateChecker(cfg, st)
 	go updates.Run(ctx)
 
@@ -186,7 +208,7 @@ func serve(cfg config.Config, stderr io.Writer) int {
 			Store: st, Now: time.Now, DataDir: cfg.DataDir, Apps: svc, DBs: dbSvc, Context: ctx, Deploys: &deploys,
 			Static: web.FS,
 			Health: api.Health{Docker: dockerCheck, Caddy: caddyCheck, Postgres: postgresCheck(dbSvc)},
-			Update: updates,
+			Update: updates, DBX: dbxSvc, Telegram: tg,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -208,6 +230,11 @@ func serve(cfg config.Config, stderr io.Writer) int {
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("shutdown", "err", err)
 		code = 1
+	}
+	dbxCtx, cancelDBX := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelDBX()
+	if err := dbxSvc.StopAll(dbxCtx); err != nil {
+		log.Error("stop dbx", "err", err)
 	}
 	// ctx is canceled, so running deploys fail fast; give them time to remove
 	// the containers they created and record the failure.
@@ -234,7 +261,7 @@ func waitTimeout(wg *sync.WaitGroup, d time.Duration) bool {
 
 // cleanupLoop drops expired sessions, old login failures, expired uploads and
 // orphaned upload folders at start and then hourly.
-func cleanupLoop(ctx context.Context, st *store.Store, dataDir string) {
+func cleanupLoop(ctx context.Context, st *store.Store, svc *apps.Service, dataDir string) {
 	clean := func() {
 		now := time.Now()
 		if err := st.DeleteExpiredSessions(ctx, now.UnixMilli()); err != nil && ctx.Err() == nil {
@@ -243,7 +270,7 @@ func cleanupLoop(ctx context.Context, st *store.Store, dataDir string) {
 		if err := st.PruneLoginFailures(ctx, now.Add(-24*time.Hour).UnixMilli()); err != nil && ctx.Err() == nil {
 			slog.Error("prune login failures", "err", err)
 		}
-		if err := api.CleanupUploads(ctx, st, now); err != nil && ctx.Err() == nil {
+		if err := api.CleanupUploads(ctx, st, svc, now); err != nil && ctx.Err() == nil {
 			slog.Error("cleanup uploads", "err", err)
 		}
 		if err := api.SweepUploadDirs(dataDir, st, now); err != nil && ctx.Err() == nil {

@@ -9,7 +9,7 @@ import (
 )
 
 // SaveSettings stores v and, when the change alters what Caddy serves (panel
-// domain or port, public IP, trusted proxies), loads the new configuration. A domain that
+// domain or port, DBX domain, public IP, trusted proxies), loads the new configuration. A domain that
 // already routes an app cannot become the panel's. If Caddy refuses, the
 // previous settings are restored. changed reports a panel address change.
 // A change of the trusted proxies can switch front-proxy mode and with it the
@@ -21,7 +21,8 @@ func (s *Service) SaveSettings(ctx context.Context, v store.Settings) (changed b
 	}
 	changed = old.PanelDomain != v.PanelDomain || old.PanelPort != v.PanelPort
 	proxiesChanged := !slices.Equal(old.TrustedProxies, v.TrustedProxies)
-	caddyAffected := changed || old.PublicIP != v.PublicIP || proxiesChanged
+	dbxChanged := old.DBXEnabled != v.DBXEnabled || old.DBXDomain != v.DBXDomain
+	caddyAffected := changed || old.DBXDomain != v.DBXDomain || old.PublicIP != v.PublicIP || proxiesChanged
 
 	if v.PanelDomain != "" && v.PanelDomain != old.PanelDomain {
 		taken, err := s.Store.DomainHostTaken(ctx, v.PanelDomain)
@@ -30,6 +31,11 @@ func (s *Service) SaveSettings(ctx context.Context, v store.Settings) (changed b
 		}
 		if taken {
 			return false, conflict("Domain sudah dipakai")
+		}
+	}
+	if dbxChanged {
+		if err := s.checkDBX(ctx, v); err != nil {
+			return false, err
 		}
 	}
 	if err := s.Store.SetSettings(ctx, v); err != nil {

@@ -81,7 +81,7 @@ func (s *Service) addFreeDomain(ctx context.Context, app store.App, host string)
 	if err != nil {
 		return store.Domain{}, err
 	}
-	if host == settings.PanelDomain {
+	if host == settings.PanelDomain || host == settings.DBXDomain {
 		return store.Domain{}, conflict("Domain sudah dipakai")
 	}
 	d, err := s.Store.AddDomain(ctx, app.ID, host, s.now().UnixMilli())

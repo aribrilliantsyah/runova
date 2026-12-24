@@ -208,7 +208,7 @@ req "$BUDI_JAR" POST /api/databases '{"suffix":"app"}'
 expect 201
 DB_ID=$(jq -r .id <<<"$BODY")
 [[ $(jq -r .name <<<"$BODY") == budi_app ]] || fail "nama database: $BODY"
-in_box runuser -u postgres -- psql -X -At -c "select datname from pg_database where datname='budi_app'" | grep -qx budi_app || fail "budi_app tidak ada di PostgreSQL"
+[[ $(in_box runuser -u postgres -- psql -X -At -c "select datname from pg_database where datname='budi_app'") == budi_app ]] || fail "budi_app tidak ada di PostgreSQL"
 
 hello="$WORK/hello"
 mkdir -p "$hello"
@@ -273,7 +273,7 @@ scenario "6b reboot server"
 # on-failure never restarts) and boots again on the same disks (/var/lib/docker
 # is a volume). Not covered: firmware, kernel, the host's own network start.
 [[ $(in_box docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$(in_box docker ps -q --filter label=runova.app="$APP_ID")") == on-failure ]] || fail "container hello tidak memakai on-failure"
-in_box docker ps -q --filter label=runova.app="$APP_ID" | grep -q . || fail "container hello tidak berjalan sebelum reboot"
+[[ -n $(in_box docker ps -q --filter label=runova.app="$APP_ID") ]] || fail "container hello tidak berjalan sebelum reboot"
 docker restart -t 120 "$NAME" >/dev/null || fail "docker restart $NAME gagal"
 for _ in $(seq 120); do
 	[[ $(in_box systemctl is-system-running 2>/dev/null || true) =~ ^(running|degraded)$ ]] && break

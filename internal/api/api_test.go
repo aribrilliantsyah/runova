@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -703,6 +704,32 @@ func TestSettings(t *testing.T) {
 	}
 	if actions := activityActions(t, c, ""); countOf(actions, store.ActSettingsUpdate) != 1 {
 		t.Fatalf("activity = %v", actions)
+	}
+}
+
+func TestPutSettingsKeepsAllowlist(t *testing.T) {
+	e := newEnv(t)
+	c := e.login("admin", adminPassword)
+	ctx := context.Background()
+	s, err := e.store.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ImagesAllowlist = []string{"ghcr.io/kantor/*"}
+	if err := e.store.SetSettings(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	s.ImagesAllowlist = []string{"*/*"}
+	s.ImageMaxMB = 3000
+	if r := c.do("PUT", "/api/settings", s); r.status != 200 {
+		t.Fatalf("PUT: %d %s", r.status, r.body)
+	}
+	got, err := e.store.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.ImagesAllowlist, []string{"ghcr.io/kantor/*"}) || got.ImageMaxMB != 3000 {
+		t.Fatalf("allowlist %v max %d; the API must keep the allowlist and save the size limit", got.ImagesAllowlist, got.ImageMaxMB)
 	}
 }
 

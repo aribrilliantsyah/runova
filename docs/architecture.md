@@ -21,9 +21,11 @@ Admins choose which runtimes are allowed on the server. Runova detects the file 
 | **JAR** | Java, Kotlin, Scala, Clojure, Groovy | Java 8, 11, 17, 21, 25 | `eclipse-temurin:<version>-jre` |
 | **Static binary** | Go, Rust (musl), Zig, Nim, Odin, V | – | `gcr.io/distroless/static-debian12` |
 | **glibc binary** | Rust, C, C++, .NET, Swift, Haskell, Crystal, Dart, OCaml, Bun, Deno | – | `ubuntu:26.04` |
+| **Docker image** | Anything published to a registry (off by default; admin allowlist) | Registry login for private images | The image itself, pinned by `repo@digest` |
 
 - `.jar` files have their bytecode version inspected. Java versions too old for the file cannot be selected, accompanied by an explanation.
 - Binaries are validated for format (must be Linux ELF) and architecture (must match the server). Windows `.exe` files or macOS binaries are rejected with clear error messages.
+- Docker images are checked in the registry (`linux/amd64` only, size limit `image_max_mb`) and run as `repo@digest` with the same isolation: non-root user, memory limit, read-only root filesystem. An image whose entrypoint needs root (`su-exec`, `gosu`) needs a start command. See `docs/examples/Dockerfile.runova`.
 
 ## How a deploy works
 
@@ -63,6 +65,7 @@ Runova installs **PostgreSQL 18** on the same server (official Ubuntu 26.04 pack
 - Only the owner can access their database. User accounts have no superuser privileges, cannot create roles, and have connection limits.
 - During deployment, users select a database for their application (or none). Runova automatically populates `DATABASE_URL`, `SPRING_DATASOURCE_URL`, and `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`, plus every database variable the artifact names (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `POSTGRES_PASSWORD`, `JDBC_URL`, `SPRING_R2DBC_URL`, `TYPEORM_*`, …), password included; those rows show as "Otomatis" and need no typing. A value the user enters for one of them wins. The host is `host.docker.internal`: this server, as seen from inside the container (what `localhost` is on the server). Multiple applications belonging to the same user may share the same database.
 - Host, port, database name, and password can be viewed and copied on the **Database** page, for example to connect via DBeaver from networks permitted by the admin, or through an SSH tunnel (`ssh -N -L 5433:127.0.0.1:5432 <user>@<server>`, then `localhost:5433`).
+- **DBX** (optional, turned on by an admin on the **Server** page) opens all of a user's databases in a web client in a new tab. Every user gets their own container with their own PostgreSQL account: 256 MB, read-only, no internet, nothing written to disk, stopped after 15 idle minutes; at most 3 run at once. It uses the user's PostgreSQL connection limit, so many open query tabs in DBX can leave too few connections for that user's own apps. DBX should have its own address below a hosting domain (`dbx.<hosting domain>`): the browser then keeps a hole in DBX away from the panel. If DBX asks for a password or stops answering, open it again from the **Database** page.
 
 ## Technical architecture
 

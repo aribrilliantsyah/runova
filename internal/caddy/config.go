@@ -40,6 +40,9 @@ type State struct {
 	IPListeners []IPListener
 	// PanelDomain, when set, adds a route to PanelUpstream on the HTTPS server.
 	PanelDomain string
+	// DBXDomain, when set, adds a route to PanelUpstream too: Runova itself
+	// proxies DBX and tells the two apart by host name.
+	DBXDomain string
 	// PanelIPPort, when set, serves the panel over TLS on that port with an internal certificate.
 	PanelIPPort   int
 	PanelUpstream string
@@ -87,11 +90,14 @@ func (s State) validate() error {
 			return err
 		}
 	}
-	if s.PanelDomain != "" {
+	for _, host := range []string{s.PanelDomain, s.DBXDomain} {
+		if host == "" {
+			continue
+		}
 		if s.PanelUpstream == "" {
 			return errors.New("panel domain needs an upstream")
 		}
-		if err := add(s.PanelDomain); err != nil {
+		if err := add(host); err != nil {
 			return err
 		}
 	}
@@ -130,6 +136,9 @@ func Build(s State) ([]byte, error) {
 	}
 	if s.PanelDomain != "" {
 		hostRoutes = append(hostRoutes, hostRoute{s.PanelDomain, "panel:" + s.PanelDomain, s.PanelUpstream})
+	}
+	if s.DBXDomain != "" {
+		hostRoutes = append(hostRoutes, hostRoute{s.DBXDomain, "dbx:" + s.DBXDomain, s.PanelUpstream})
 	}
 	slices.SortFunc(hostRoutes, func(a, b hostRoute) int { return strings.Compare(a.host, b.host) })
 	httpsRoutes := make([]any, len(hostRoutes))

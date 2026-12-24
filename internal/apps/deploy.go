@@ -1,12 +1,14 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 
 	"runova/internal/artifact"
 	"runova/internal/docker"
+	"runova/internal/imageref"
 	"runova/internal/store"
 )
 
@@ -135,7 +138,11 @@ func (s *Service) deployLocked(ctx context.Context, actor, owner store.User, app
 func (s *Service) rollout(ctx context.Context, owner store.User, app store.App, d *store.Deployment, replaceFirst bool, tr *tracer) (containerID string, err error) {
 	image := imageFor(app, *d)
 	tr.begin(ctx, stepImage, image)
-	if ok, err := s.Engine.ImageExists(ctx, image); err != nil {
+	if app.Kind == artifact.KindImage {
+		if err := s.ensureImage(ctx, owner, app, *d, image, tr); err != nil {
+			return "", atStep(stepImage, err)
+		}
+	} else if ok, err := s.Engine.ImageExists(ctx, image); err != nil {
 		return "", atStep(stepImage, fmt.Errorf("check image %s: %w", image, err))
 	} else if !ok {
 		tr.progress(ctx, stepImage, "Mengunduh "+image)
@@ -205,6 +212,46 @@ func (s *Service) rollout(ctx context.Context, owner store.User, app store.App, 
 		return containerID, err
 	}
 	return containerID, nil
+}
+
+// ensureImage is the image step of an image app: the allowlist is checked
+// again, then the image is pulled by digest with the app's login unless the
+// server has it (a login that is gone does not matter for an image already
+// here: the token protects the registry, not the server).
+func (s *Service) ensureImage(ctx context.Context, owner store.User, app store.App, d store.Deployment, image string, tr *tracer) error {
+	settings, err := s.Store.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if err := checkImageAllowed(settings, d.ImageRef); err != nil {
+		return err
+	}
+	if image == "" {
+		return invalid("Referensi image deployment ini tidak valid")
+	}
+	if ok, err := s.Engine.ImageExists(ctx, image); err != nil {
+		return fmt.Errorf("check image %s: %w", image, err)
+	} else if ok {
+		tr.done(ctx, stepImage, "Sudah ada: "+image)
+		return nil
+	}
+	ref, _ := imageref.Parse(d.ImageRef) // checkImageAllowed parsed it
+	auth, err := s.registryAuth(ctx, owner.ID, app.RegistryCredentialID, ref.Registry)
+	if err != nil {
+		return err
+	}
+	tr.progress(ctx, stepImage, "Mengunduh image dari registry")
+	tr.save(ctx)
+	timeout := cmp.Or(s.ImagePullTimeout, imagePullTimeout)
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err := s.Engine.PullImageWith(pctx, image, docker.PullOptions{
+		Auth: auth, Platform: imagePlatform, MaxBytes: int64(settings.ImageMaxMB) << 20,
+	}); err != nil {
+		return imageFetchError(ctx, pctx, err, auth, settings.ImageMaxMB, timeout)
+	}
+	tr.done(ctx, stepImage, "Diunduh: "+image)
+	return nil
 }
 
 // removeActive stops and deletes the container of the app's active deployment.
@@ -478,14 +525,13 @@ func tailText(lines []docker.LogLine, n int) string {
 	return strings.Join(out, "\n")
 }
 
-// prune keeps the newest deployments and deletes the files of the rest.
+// prune keeps the newest deployments and deletes the files of the rest. The
+// images of this app's deployments beyond the newest keepImages go too, unless
+// another app, a current deployment or a waiting upload still uses them.
 func (s *Service) prune(ctx context.Context, appID int64) {
 	removed, err := s.Store.PruneDeployments(ctx, appID, keepDeployments)
 	if err != nil {
 		slog.Error("prune deployments", "app", appID, "err", err)
-		return
-	}
-	if len(removed) == 0 {
 		return
 	}
 	remaining, err := s.Store.Deployments(ctx, appID)
@@ -493,14 +539,22 @@ func (s *Service) prune(ctx context.Context, appID int64) {
 		slog.Error("list deployments", "app", appID, "err", err)
 		return
 	}
-	s.removeArtifacts(removed, remaining)
+	if len(removed) > 0 {
+		s.removeArtifacts(removed, remaining)
+	}
+	var images []string
+	for _, d := range slices.Concat(removed, remaining) {
+		images = append(images, pinnedImage(d.ImageRef, d.ImageDigest))
+	}
+	s.RemoveUnusedImages(ctx, images)
 }
 
 // cloneDeployment inserts a pending deployment that reuses src's artifact,
 // with the given settings and env snapshot.
-func (s *Service) cloneDeployment(ctx context.Context, actor store.User, src store.Deployment, snapshot string, javaVersion *int, jvmOpts string, port int) (store.Deployment, error) {
+func (s *Service) cloneDeployment(ctx context.Context, actor store.User, src store.Deployment, snapshot string, javaVersion *int, jvmOpts string, startCmd []string, port int) (store.Deployment, error) {
 	return s.Store.CreateDeployment(ctx, store.Deployment{
 		AppID: src.AppID, ArtifactPath: src.ArtifactPath, FileName: src.FileName, SHA256: src.SHA256, Report: src.Report,
+		ImageRef: src.ImageRef, ImageDigest: src.ImageDigest, StartCmd: startCmd,
 		EnvSnapshot: snapshot, JavaVersion: javaVersion, JVMOpts: jvmOpts, InternalPort: port,
 		Status: store.DeployPending, CreatedBy: &actor.ID, CreatedAt: s.now().UnixMilli(),
 	})
@@ -527,10 +581,14 @@ func (s *Service) PrepareRollback(ctx context.Context, user store.User, appID, d
 	if err := s.refuseFullDisk(ctx, owner, app); err != nil {
 		return store.Deployment{}, err
 	}
-	if _, err := os.Stat(old.ArtifactPath); err != nil {
+	if app.Kind == artifact.KindImage {
+		if err := s.checkImageDeployable(ctx, old.ImageRef); err != nil {
+			return store.Deployment{}, err
+		}
+	} else if _, err := os.Stat(old.ArtifactPath); err != nil {
 		return store.Deployment{}, invalid("File artefak deployment ini sudah tidak ada")
 	}
-	nd, err := s.cloneDeployment(ctx, user, old, old.EnvSnapshot, old.JavaVersion, old.JVMOpts, old.InternalPort)
+	nd, err := s.cloneDeployment(ctx, user, old, old.EnvSnapshot, old.JavaVersion, old.JVMOpts, old.StartCmd, old.InternalPort)
 	if err != nil {
 		return store.Deployment{}, err
 	}
@@ -563,20 +621,36 @@ func (s *Service) PrepareRedeploy(ctx context.Context, user store.User, appID in
 		return store.Deployment{}, invalid("Aplikasi belum punya artefak")
 	}
 	latest := ds[0]
+	if app.Kind == artifact.KindImage {
+		if err := s.checkImageDeployable(ctx, latest.ImageRef); err != nil {
+			return store.Deployment{}, err
+		}
+	}
 	if latest.Status == store.DeployPending {
 		return latest, nil
 	}
 	if err := s.refuseFullDisk(ctx, owner, app); err != nil {
 		return store.Deployment{}, err
 	}
-	if _, err := os.Stat(latest.ArtifactPath); err != nil {
-		return store.Deployment{}, invalid("File artefak sudah tidak ada; unggah versi baru")
+	if app.Kind != artifact.KindImage {
+		if _, err := os.Stat(latest.ArtifactPath); err != nil {
+			return store.Deployment{}, invalid("File artefak sudah tidak ada; unggah versi baru")
+		}
 	}
 	snapshot, err := s.snapshotEnv(ctx, appID)
 	if err != nil {
 		return store.Deployment{}, err
 	}
-	return s.cloneDeployment(ctx, user, latest, snapshot, app.JavaVersion, app.JVMOpts, app.InternalPort)
+	return s.cloneDeployment(ctx, user, latest, snapshot, app.JavaVersion, app.JVMOpts, app.StartCmd, app.InternalPort)
+}
+
+// checkImageDeployable reads the settings and applies the image runtime and allowlist check.
+func (s *Service) checkImageDeployable(ctx context.Context, imageRef string) error {
+	settings, err := s.Store.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	return checkImageAllowed(settings, imageRef)
 }
 
 // DeployLatest prepares and runs a redeploy.
@@ -788,9 +862,18 @@ func (s *Service) deleteApp(ctx context.Context, user, owner store.User, app sto
 			return fmt.Errorf("remove %s: %w", dir, err)
 		}
 	}
+	deployments, err := s.Store.Deployments(ctx, app.ID)
+	if err != nil {
+		return err
+	}
 	if err := s.Store.DeleteApp(ctx, app.ID); err != nil {
 		return err
 	}
+	var images []string
+	for _, d := range deployments {
+		images = append(images, pinnedImage(d.ImageRef, d.ImageDigest))
+	}
+	s.RemoveUnusedImages(ctx, images)
 	s.forget(app.ID)
 	s.refreshCaddy(ctx, app)
 	s.logActivity(ctx, user, store.ActAppDelete, Target(user, owner, app), "")

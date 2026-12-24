@@ -16,7 +16,7 @@ var (
 	labelRE    = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`)
 
 	// defaultReserved are labels no user may take on any hosting domain.
-	defaultReserved = []string{"www", "api", "mail", "smtp", "ftp", "admin", "panel", "runova", "ns1", "ns2", "localhost"}
+	defaultReserved = []string{"www", "api", "mail", "smtp", "ftp", "admin", "panel", "runova", "ns1", "ns2", "localhost", "dbx"}
 )
 
 // ValidateLabel checks the single label a user puts before a hosting domain.

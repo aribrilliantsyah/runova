@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"runova/internal/artifact"
@@ -14,6 +15,9 @@ import (
 
 // ErrNoShell means the app runs from an image without a shell.
 var ErrNoShell = &userError{store.ErrConflict, "Binary statis tidak punya shell"}
+
+// errImageNoShell means the image has no /bin/sh to start.
+var errImageNoShell = &userError{store.ErrConflict, "Image ini tidak punya shell"}
 
 // ErrNotRunning means the app has no container to attach to.
 var ErrNotRunning = &userError{store.ErrConflict, "Aplikasi tidak sedang berjalan"}
@@ -114,8 +118,14 @@ func (s *Service) CheckTerminal(ctx context.Context, user store.User, appID int6
 	return nil
 }
 
+// noShell is whether the engine refused the exec because /bin/sh is not there.
+func noShell(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "executable file not found") || strings.Contains(msg, "no such file or directory")
+}
+
 // Terminal starts /bin/sh as the owner's container user inside the app's
-// container, on a TTY. Only JAR and glibc apps have a shell.
+// container, on a TTY. Static binaries have no shell; an image may not have one.
 func (s *Service) Terminal(ctx context.Context, user store.User, appID int64) (docker.ExecSession, store.App, error) {
 	if err := s.CheckTerminal(ctx, user, appID); err != nil {
 		return nil, store.App{}, err
@@ -128,6 +138,9 @@ func (s *Service) Terminal(ctx context.Context, user store.User, appID int64) (d
 	sess, err := s.Engine.Exec(ctx, id, uid+":"+uid, []string{"/bin/sh"})
 	if errors.Is(err, docker.ErrNotFound) {
 		return nil, store.App{}, ErrNotRunning
+	}
+	if err != nil && app.Kind == artifact.KindImage && noShell(err) {
+		return nil, store.App{}, errImageNoShell
 	}
 	return sess, app, err
 }

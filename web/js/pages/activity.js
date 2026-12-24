@@ -49,12 +49,19 @@ const ACTIONS = {
   "db.table_drop": ["trash-2", "Tabel dihapus", (a) => `Tabel ${a.detail || ""} dihapus`.replace("  ", " ")],
   "db.restore_upload": ["upload", "Restore dari file", () => "Database di-restore dari file"],
   "db.export": ["arrow-down-to-line", "Export", (a) => `Database diekspor${a.detail ? ` (${a.detail})` : ""}`],
+  "db.dbx": ["external-link", "DBX dibuka", () => "Database dibuka di DBX"],
   "file.upload": ["upload", "File diunggah", (a) => `File ${a.detail || ""} diunggah ke workspace`.replace("  ", " ")],
   "file.delete": ["trash-2", "File dihapus", (a) => `${a.detail || "File"} dihapus dari workspace`],
   "file.rename": ["pencil", "File dipindah", (a) => (a.detail ? `${a.detail.replace(" → ", " dipindah ke ")}` : "File dipindah atau diganti namanya")],
   "file.mkdir": ["folder-plus", "Folder dibuat", (a) => `Folder ${a.detail || ""} dibuat di workspace`.replace("  ", " ")],
   "file.download": ["download", "File diunduh", (a) => `${a.detail || "File"} diunduh dari workspace`],
   "log.view": ["scroll-text", "Log dilihat", () => "Log live dibuka"],
+  "telegram.bot": ["bell", "Bot Telegram", (a) => `Bot Telegram ${a.target || ""} ${a.detail || "diubah"}`],
+  "telegram.link": ["bell", "Telegram terhubung", (a) => `Telegram ${a.target || ""} terhubung`.replace("  ", " ")],
+  "telegram.unlink": ["bell", "Telegram diputuskan", () => "Telegram diputuskan"],
+  "registry.add": ["key-round", "Registry ditambah", (a) => `Kredensial registry ${a.target || ""}${detail(a)} ditambah`.replace("  ", " ")],
+  "registry.update": ["key-round", "Token registry diganti", (a) => `Token registry ${a.target || ""}${detail(a)} diganti`.replace("  ", " ")],
+  "registry.delete": ["trash-2", "Registry dihapus", (a) => `Kredensial registry ${a.target || ""}${detail(a)} dihapus`.replace("  ", " ")],
 };
 const FAILED = new Set(["login_failed"]);
 

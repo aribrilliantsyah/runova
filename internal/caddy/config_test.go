@@ -169,6 +169,14 @@ func TestBuildPanelDomain(t *testing.T) {
 	}
 }
 
+func TestBuildDBXDomain(t *testing.T) {
+	cfg := decodeConfig(t, caddy.State{DBXDomain: "dbx.a.co", PanelUpstream: "127.0.0.1:7070"})
+	routes := servers(t, cfg)["runova-https"].(obj)["routes"].([]any)
+	if get(t, routes, 0, "match", 0, "host", 0) != "dbx.a.co" || get(t, routes, 0, "handle", 0, "upstreams", 0, "dial") != "127.0.0.1:7070" {
+		t.Errorf("routes = %v, want DBX's host at Runova", routes)
+	}
+}
+
 func TestBuildPanelIP(t *testing.T) {
 	cfg := decodeConfig(t, caddy.State{PanelIPPort: 8443, PanelUpstream: "127.0.0.1:7070", PublicIP: "203.0.113.5"})
 	panel := servers(t, cfg)["runova-panel-ip"].(obj)
@@ -247,6 +255,8 @@ func TestBuildRejectsInconsistentState(t *testing.T) {
 	cases := map[string]caddy.State{
 		"duplicate host":        {Sites: []caddy.Site{site, site}},
 		"panel host is a site":  {Sites: []caddy.Site{site}, PanelDomain: "a.co", PanelUpstream: "127.0.0.1:7070"},
+		"dbx host is a site":    {Sites: []caddy.Site{site}, DBXDomain: "a.co", PanelUpstream: "127.0.0.1:7070"},
+		"dbx host is the panel": {PanelDomain: "a.co", DBXDomain: "a.co", PanelUpstream: "127.0.0.1:7070"},
 		"site without upstream": {Sites: []caddy.Site{{Host: "a.co"}}},
 		"duplicate ip port":     {IPListeners: []caddy.IPListener{{Port: 20000, Upstream: "127.0.0.1:1"}, {Port: 20000, Upstream: "127.0.0.1:2"}}},
 		"bad ip port":           {IPListeners: []caddy.IPListener{{Port: 0, Upstream: "127.0.0.1:1"}}},

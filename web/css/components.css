@@ -981,3 +981,18 @@ table.uapps .u-open{width:1%}
 @media (max-width: 1100px){
   table.uapps th:nth-child(4),table.uapps td:nth-child(4){display:none}
 }
+.srcsw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.srcsw .opt b{display:inline-flex;align-items:center;gap:6px}
+.imgpick{display:grid;gap:12px}
+.imgpick .fld{margin:0}
+.imgact{display:flex;gap:8px}
+.dwarn li{color:var(--warn)}
+.reglist{list-style:none;margin:0;padding:0}
+.reglist li{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)}
+.reglist li:first-child{border-top:0}
+.reglist .regwho{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0;flex:1 1 240px}
+.reglist .rowacts{display:flex;gap:6px;margin-left:auto}
+.reglist .regempty{color:var(--muted);font-size:13px}
+#imgcard code,.imgallow li{overflow-wrap:anywhere}
+.imgallow{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.imgallow li{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:var(--raised);font-size:12.5px}

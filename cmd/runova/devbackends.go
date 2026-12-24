@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -255,6 +256,11 @@ func newFakeEngine() *dockertest.Fake {
 			}
 		}
 	}
+	for _, im := range fakeImages {
+		info := docker.DistributionInfo{Digest: im.digest, Platforms: []docker.Platform{{OS: "linux", Architecture: "amd64"}}}
+		f.AddImageConfig(im.name+":"+im.tag, im.cfg, info)
+		f.AddImageConfig(im.name+"@"+im.digest, im.cfg, info)
+	}
 	return f
 }
 
@@ -442,4 +448,49 @@ func fakeDatabases(ctx context.Context, cfg config.Config, st *store.Store, box 
 		return nil, nil, err
 	}
 	return svc, func() {}, nil
+}
+
+// fakeDBX answers like DBX in every container of the fake engine: it accepts
+// Runova's login and connection and shows a page that names itself.
+func fakeDBX(ctx context.Context) (func(int) string, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/api/auth/login") {
+			http.SetCookie(w, &http.Cookie{Name: "dbx_session", Value: "fake"})
+		}
+		if !strings.Contains(r.URL.Path, "/api/") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, "<!doctype html><title>DBX tiruan</title><p>DBX tiruan</p>")
+		}
+	})}
+	go srv.Serve(ln)
+	context.AfterFunc(ctx, func() { srv.Close() })
+	return func(int) string { return ln.Addr().String() }, nil
+}
+
+// fakeImages are the two registry images the fake engine knows, for the panel's smoke tests and
+// screenshots: one made to run as a plain user, one that expects root (docs/superpowers/specs).
+var fakeImages = []struct {
+	name, tag, digest string
+	cfg               docker.ImageConfig
+}{
+	{
+		"ghcr.io/darktama/nineguard", "v1.1.0", "sha256:" + strings.Repeat("a1", 32),
+		docker.ImageConfig{
+			ID: "sha256:" + strings.Repeat("b2", 32), Size: 48 << 20, User: "10001", WorkingDir: "/app",
+			Entrypoint: []string{"/app/nineguard"}, Cmd: []string{"serve"}, Env: []string{"PATH=/usr/bin", "NINEGUARD_PORT=8080"},
+			ExposedPorts: []string{"8080/tcp"},
+		},
+	},
+	{
+		"ghcr.io/decolua/9router", "latest", "sha256:" + strings.Repeat("c3", 32),
+		docker.ImageConfig{
+			ID: "sha256:" + strings.Repeat("d4", 32), Size: 210 << 20, WorkingDir: "/app",
+			Entrypoint: []string{"/entrypoint.sh"}, Cmd: []string{"node", "server.js"}, Env: []string{"PATH=/usr/bin", "DATA_DIR=/app/data"},
+			ExposedPorts: []string{"20128/tcp"},
+		},
+	},
 }

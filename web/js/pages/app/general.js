@@ -4,7 +4,8 @@ import { act } from "/assets/js/components/act.js";
 import { dialog, confirm } from "/assets/js/components/dialog.js";
 import { uploader } from "/assets/js/components/uploader.js";
 import { openTerminal, closeTerminal } from "/assets/js/components/terminal.js";
-import { runtimeImage } from "/assets/js/kinds.js";
+import { runtimeImage, artifactName } from "/assets/js/kinds.js";
+import { imagePick } from "/assets/js/components/imagepick.js";
 import { toast } from "/assets/js/toast.js";
 import { markRedeploy } from "/assets/js/pages/app/redeploy.js";
 import { ipHost } from "/assets/js/components/iphost.js";
@@ -13,7 +14,7 @@ import { parseLine, stripAnsi } from "/assets/js/components/logparse.js";
 import { problemCard } from "/assets/js/components/deploytrace.js";
 import { diskMeter } from "/assets/js/pages/app/files.js";
 
-const kindName = (r) => (r.kind === "jar" ? `JAR${r.main_class ? `, main class ${r.main_class}` : ""}${r.min_java ? `, bytecode butuh Java ${r.min_java}` : ""}` : r.kind === "static" ? "Binary Linux statis" : "Binary Linux glibc");
+const kindName = (r) => (r.kind === "image" ? "Image Docker" : r.kind === "jar" ? `JAR${r.main_class ? `, main class ${r.main_class}` : ""}${r.min_java ? `, bytecode butuh Java ${r.min_java}` : ""}` : r.kind === "static" ? "Binary Linux statis" : "Binary Linux glibc");
 
 export function renderGeneral(page) {
   const node = h("div");
@@ -29,15 +30,20 @@ export function renderGeneral(page) {
   }
 
   async function newVersion() {
-    const up = uploader({ limitMB: page.info.upload_limit_mb, onDone: () => {}, onClear: () => {} });
+    const image = page.app.kind === "image";
+    const up = image
+      ? imagePick({ credentials: await api.get("/api/registry-credentials"), ref: page.state.deployment?.image_ref || "", credentialId: page.app.registry_credential_id, onDone: () => {}, onClear: () => {} })
+      : uploader({ limitMB: page.info.upload_limit_mb, onDone: () => {}, onClear: () => {} });
     const done = await dialog({
-      title: "Unggah versi baru",
+      title: image ? "Image versi baru" : "Unggah versi baru",
       submit: "Deploy versi baru",
-      body: [h("p", {}, "File baru dipasang dengan environment dan pengaturan yang sekarang."), up.node],
+      body: [h("p", {}, image ? "Image baru (misalnya tag baru) dipasang dengan environment dan pengaturan yang sekarang." : "File baru dipasang dengan environment dan pengaturan yang sekarang."), up.node],
       onSubmit: async () => {
         const r = up.current();
-        if (!r) throw new Error("Pilih file dulu dan tunggu sampai selesai diunggah");
+        if (!r) throw new Error(image ? "Periksa image dulu dan tunggu sampai selesai" : "Pilih file dulu dan tunggu sampai selesai diunggah");
         if (r.report.problems.length) throw new Error(r.report.problems.join("; "));
+        // The app pulls with its own login: keep it the one the image was just checked with.
+        if (image && up.credentialId() !== (page.app.registry_credential_id ?? null)) await api.patch(`/api/apps/${page.id}`, { registry_credential_id: up.credentialId() });
         await api.post(`/api/apps/${page.id}/versions`, { upload_id: r.id });
         return true;
       },
@@ -58,7 +64,7 @@ export function renderGeneral(page) {
     const kill = running || app.status === "starting" || app.status === "deploying";
     const lock = busy || app.status === "deploying";
 
-    const upBtn = page.mine ? h("button", { class: "btn dark", type: "button", disabled: lock, onclick: newVersion }, icon("cloud-upload"), "Unggah versi baru") : null;
+    const upBtn = page.mine ? h("button", { class: "btn dark", type: "button", disabled: lock, onclick: newVersion }, icon("cloud-upload"), page.app.kind === "image" ? "Image versi baru" : "Unggah versi baru") : null;
     const told = page.mine ? "" : ` ${page.state.owner} diberi tahu lewat notifikasi.`;
     const restart = h("button", { class: "btn", type: "button", disabled: lock || !running, onclick: (e) => confirm({ title: "Restart aplikasi?", message: `Aplikasi berhenti sebentar lalu jalan lagi dengan deployment yang sama.${told}`, submit: "Restart", onSubmit: async () => { await api.post(`/api/apps/${page.id}/restart`); toast("Restart dimulai"); await page.reload(); } }) }, icon("rotate-cw"), "Restart");
     const toggle = kill
@@ -71,9 +77,9 @@ export function renderGeneral(page) {
       ? h(
           "dl",
           { class: "kv" },
-          h("dt", {}, "Artefak"), h("dd", { class: "mono" }, deployment.file_name, " ", h("span", { class: "faint" }, fmtBytes(deployment.report?.size))),
+          h("dt", {}, app.kind === "image" ? "Image" : "Artefak"), h("dd", { class: "mono" }, artifactName(deployment), " ", h("span", { class: "faint" }, fmtBytes(deployment.report?.size))),
           h("dt", {}, "Jenis"), h("dd", {}, kindName(deployment.report)),
-          h("dt", {}, "Runtime"), h("dd", { class: "mono" }, runtimeImage(app)),
+          h("dt", {}, "Runtime"), h("dd", { class: "mono" }, runtimeImage(app, deployment)),
           h("dt", {}, "Port aplikasi"), h("dd", {}, h("span", { class: "mono" }, String(app.internal_port)), h("span", { class: "faint" }, " di dalam container")),
           h("dt", {}, "Akses IP"), h("dd", {}, app.ip_access ? h("span", { class: "mono" }, `${ipHost(page.info).host}:${app.ip_port}`) : h("span", { class: "faint" }, "ditutup")),
           h("dt", { title: "Port 127.0.0.1 di server tempat Caddy meneruskan domain dan akses IP ke container; tidak dibuka ke luar." }, "Port host internal"), h("dd", { class: "mono faint" }, deployment.host_port ? `127.0.0.1:${deployment.host_port}` : "–"),

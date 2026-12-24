@@ -219,6 +219,11 @@ func (s *Service) UpdateHostingDomain(ctx context.Context, actor store.User, id 
 		normalized = &joined
 	}
 	toggled := enabled != nil && *enabled != old.Enabled
+	if toggled && old.Enabled {
+		if err := s.usedByDBX(ctx, old); err != nil {
+			return HostingView{}, err
+		}
+	}
 	h, err := s.Store.UpdateHostingDomain(ctx, id, enabled, normalized)
 	if err != nil {
 		return HostingView{}, err
@@ -243,6 +248,53 @@ func (s *Service) UpdateHostingDomain(ctx context.Context, actor store.User, id 
 	}
 	s.logActivity(ctx, actor, store.ActHostingUpdate, h.Name, detail)
 	return s.hostingView(ctx, h)
+}
+
+// usedByDBX refuses to take away the hosting domain DBX has its address on.
+func (s *Service) usedByDBX(ctx context.Context, h store.HostingDomain) error {
+	settings, err := s.Store.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	if strings.HasSuffix(settings.DBXDomain, "."+h.Name) {
+		return conflict("Dipakai DBX (" + settings.DBXDomain + "); pindahkan atau matikan DBX dulu di halaman Server")
+	}
+	return nil
+}
+
+// checkDBX refuses a DBX address that is not one free label below an enabled
+// hosting domain. No address means the panel's own origin, which only a
+// server without a hosting domain gets: there a hole in DBX is a hole in the panel.
+func (s *Service) checkDBX(ctx context.Context, v store.Settings) error {
+	if !v.DBXEnabled {
+		return nil
+	}
+	list, err := s.Store.HostingDomains(ctx)
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(h store.HostingDomain) bool { return !h.Enabled })
+	if v.DBXDomain == "" {
+		if len(list) > 0 {
+			return invalid("Isi alamat DBX, misalnya dbx.%s", list[0].Name)
+		}
+		return nil
+	}
+	label, parent, _ := strings.Cut(v.DBXDomain, ".")
+	if !slices.ContainsFunc(list, func(h store.HostingDomain) bool { return h.Name == parent }) {
+		return invalid("Alamat DBX harus satu nama di bawah domain hosting yang aktif")
+	}
+	if err := ValidateLabel(label); err != nil {
+		return invalid("%s", err.Error())
+	}
+	taken, err := s.Store.DomainHostTaken(ctx, v.DBXDomain)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return conflict("Alamat " + v.DBXDomain + " sudah dipakai aplikasi; pilih nama lain")
+	}
+	return nil
 }
 
 // notifyHostingOff tells the owner of each app that had a subdomain of h.
@@ -275,6 +327,9 @@ func (s *Service) RemoveHostingDomain(ctx context.Context, actor store.User, id 
 	}
 	h, err := s.hosting(ctx, id)
 	if err != nil {
+		return err
+	}
+	if err := s.usedByDBX(ctx, h); err != nil {
 		return err
 	}
 	err = s.Store.RemoveHostingDomain(ctx, id)
@@ -317,7 +372,7 @@ func (s *Service) labelProblem(ctx context.Context, h store.HostingDomain, label
 	if err != nil {
 		return "", err
 	}
-	if taken || host == settings.PanelDomain {
+	if taken || host == settings.PanelDomain || host == settings.DBXDomain {
 		return "Alamat sudah dipakai", nil
 	}
 	return "", nil

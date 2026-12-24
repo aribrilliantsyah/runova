@@ -11,6 +11,7 @@ import (
 
 	"runova/internal/apps"
 	"runova/internal/artifact"
+	"runova/internal/folders"
 	"runova/internal/store"
 )
 
@@ -326,5 +327,217 @@ func TestContainerSpecJarGetsServerPort(t *testing.T) {
 		if strings.HasPrefix(kv, "SERVER_PORT=") {
 			t.Fatalf("static binary env = %v; SERVER_PORT is a Spring setting", static.Env)
 		}
+	}
+}
+
+const imgDigest = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+func imageDeployment(cmd ...string) store.Deployment {
+	return store.Deployment{
+		ID: 9, AppID: 7, ImageRef: "ghcr.io/a/b:v1", ImageDigest: imgDigest, StartCmd: cmd,
+		InternalPort: 8080, HostPort: 30123,
+	}
+}
+
+func TestContainerSpecImage(t *testing.T) {
+	e := newTestEnv(t)
+	owner := store.User{ID: 2, Username: "budi"}
+	app := store.App{ID: 7, UserID: 2, Name: "nine", Kind: artifact.KindImage, MemoryMB: 256}
+
+	spec := e.svc.ContainerSpec(app, owner, imageDeployment(), nil, nil)
+	if spec.Image != "ghcr.io/a/b@"+imgDigest {
+		t.Errorf("image = %s, want repo@digest", spec.Image)
+	}
+	if spec.Entrypoint != nil || spec.Cmd != nil {
+		t.Errorf("no start command: entrypoint=%v cmd=%v, want the image's own", spec.Entrypoint, spec.Cmd)
+	}
+	if spec.WorkingDir != "/" {
+		t.Errorf("workdir = %q, want / when the image sets none", spec.WorkingDir)
+	}
+	// Security properties checkSpec demands of every container.
+	if spec.User != "100002:100002" || spec.MemoryBytes != 256<<20 || !spec.ReadOnly {
+		t.Errorf("user/memory/readonly: %+v", spec)
+	}
+	if want := []string{e.svc.DataDir + "/data/budi/nine:/data"}; !slices.Equal(spec.Binds, want) {
+		t.Errorf("binds = %v, want only the workspace (no artifact under /app)", spec.Binds)
+	}
+	wantEnv := []string{"PORT=8080", "RUNOVA_DATA_DIR=/data", "HOME=/tmp"}
+	if !slices.Equal(spec.Env, wantEnv) {
+		t.Errorf("env = %v, want %v (no SERVER_PORT)", spec.Env, wantEnv)
+	}
+
+	// An image VOLUME /data/x needs a mount at exactly /data/x.
+	app.Folders = []folders.Folder{{Path: "x", Dir: "x"}, {Path: "/var/lib/app", Dir: "app"}}
+	spec = e.svc.ContainerSpec(app, owner, imageDeployment(), nil, nil)
+	if !slices.Contains(spec.Binds, e.svc.DataDir+"/data/budi/nine/x:/data/x") || !slices.Contains(spec.Binds, e.svc.DataDir+"/mounts/budi/nine/app:/var/lib/app") {
+		t.Errorf("binds = %v, want a bind at exactly /data/x and one at /var/lib/app", spec.Binds)
+	}
+	if spec.User != "100002:100002" || !spec.ReadOnly || spec.MemoryBytes <= 0 {
+		t.Errorf("limits lost: %+v", spec)
+	}
+	app.Folders = nil
+
+	d := imageDeployment("node", "custom-server.js")
+	d.Report.WorkingDir = "/srv/app"
+	spec = e.svc.ContainerSpec(app, owner, d, nil, nil)
+	if !slices.Equal(spec.Entrypoint, []string{"node"}) || !slices.Equal(spec.Cmd, []string{"custom-server.js"}) {
+		t.Errorf("start command: entrypoint=%v cmd=%v", spec.Entrypoint, spec.Cmd)
+	}
+	if spec.WorkingDir != "/srv/app" {
+		t.Errorf("workdir = %q", spec.WorkingDir)
+	}
+	d = imageDeployment("/entry.sh")
+	spec = e.svc.ContainerSpec(app, owner, d, nil, nil)
+	if !slices.Equal(spec.Entrypoint, []string{"/entry.sh"}) || len(spec.Cmd) != 0 {
+		t.Errorf("one-word start command: entrypoint=%v cmd=%v", spec.Entrypoint, spec.Cmd)
+	}
+}
+
+func TestContainerSpecImageSkipsEmptyEnv(t *testing.T) {
+	e := newTestEnv(t)
+	owner := store.User{ID: 2, Username: "budi"}
+	env := []store.EnvEntry{{Name: "DATA_DIR", Value: ""}, {Name: "MODE", Value: "x"}}
+	spec := e.svc.ContainerSpec(store.App{Kind: artifact.KindImage, MemoryMB: 64}, owner, imageDeployment(), env, nil)
+	if slices.ContainsFunc(spec.Env, func(kv string) bool { return strings.HasPrefix(kv, "DATA_DIR=") }) || !slices.Contains(spec.Env, "MODE=x") {
+		t.Errorf("env = %v, want the empty DATA_DIR left to the image", spec.Env)
+	}
+	env[0].Value = "/data"
+	spec = e.svc.ContainerSpec(store.App{Kind: artifact.KindImage, MemoryMB: 64}, owner, imageDeployment(), env, nil)
+	if !slices.Contains(spec.Env, "DATA_DIR=/data") {
+		t.Errorf("env = %v, want DATA_DIR=/data", spec.Env)
+	}
+	env[0].Value = ""
+	spec = e.svc.ContainerSpec(store.App{Kind: artifact.KindGlibc, MemoryMB: 64}, owner, store.Deployment{FileName: "svc", InternalPort: 80}, env, nil)
+	if !slices.Contains(spec.Env, "DATA_DIR=") {
+		t.Errorf("artifact app env = %v, want the empty entry kept as before", spec.Env)
+	}
+}
+
+// imageApp inspects ref and creates an app from the upload.
+func (e *imageEnv) imageApp(name, ref string, in apps.CreateInput) (store.App, store.Deployment, error) {
+	e.t.Helper()
+	up, err := e.svc.InspectImage(context.Background(), e.user, ref, nil, nil)
+	if err != nil {
+		e.t.Fatalf("InspectImage: %v", err)
+	}
+	in.UploadID, in.Name = up.ID, name
+	if in.MemoryMB == 0 {
+		in.MemoryMB = 256
+	}
+	return e.svc.Create(context.Background(), e.user, in)
+}
+
+func TestCreateImageApp(t *testing.T) {
+	e := newImageEnv(t, "ghcr.io/kantor/*")
+	cfg := nineguardCfg
+	cfg.Volumes = []string{"/var/lib/app"}
+	e.register("ghcr.io/kantor/app", "v1", digA, amd64, cfg)
+	required := folders.Folder{Path: "/var/lib/app"}
+
+	app, d, err := e.imageApp("nine", "ghcr.io/kantor/app:v1", apps.CreateInput{
+		Folders: []folders.Folder{required, {Path: "/app/data"}}, StartCmd: `node "custom server.js"`,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if app.Kind != artifact.KindImage || !slices.Equal(app.StartCmd, []string{"node", "custom server.js"}) {
+		t.Errorf("app = kind %s, start %v", app.Kind, app.StartCmd)
+	}
+	if d.ImageRef != "ghcr.io/kantor/app:v1" || d.ImageDigest != digA || d.SHA256 != digA || d.ArtifactPath != "" ||
+		!slices.Equal(d.StartCmd, app.StartCmd) || d.Status != store.DeployPending {
+		t.Errorf("deployment = %+v", d)
+	}
+	if len(app.Folders) != 2 {
+		t.Errorf("folders = %v", app.Folders)
+	}
+	if ups := e.imageUploads(); len(ups) != 0 {
+		t.Errorf("upload not consumed: %v", ups)
+	}
+	// The pull is still needed by the deployment, so the image stays.
+	if r := e.engine.Removed(); len(r) != 0 {
+		t.Errorf("removed images = %v", r)
+	}
+
+	refuse := func(name string, in apps.CreateInput, want string) {
+		t.Helper()
+		in.Folders = append([]folders.Folder{}, in.Folders...)
+		_, _, err := e.imageApp(name, "ghcr.io/kantor/app:v1", in)
+		if !errors.Is(err, apps.ErrValidation) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want validation error with %q", name, err, want)
+		}
+	}
+	refuse("rel-app", apps.CreateInput{Folders: []folders.Folder{required, {Path: "storage"}}}, "path absolut")
+	refuse("miss-app", apps.CreateInput{Folders: []folders.Folder{{Path: "/app/data"}}}, "/var/lib/app wajib")
+	refuse("quote-app", apps.CreateInput{Folders: []folders.Folder{required}, StartCmd: `node "x`}, "kutip")
+	// A default folder list (nil) carries the required folders from the report.
+	if _, _, err := e.imageApp("dflt-app", "ghcr.io/kantor/app:v1", apps.CreateInput{}); err != nil {
+		t.Errorf("default folders: %v", err)
+	}
+}
+
+func TestProgramArguments(t *testing.T) {
+	e := newTestEnv(t)
+	ctx := context.Background()
+	u := e.addUser("budi", store.RoleUser, roomyQuota)
+	app, d, err := e.svc.Create(ctx, u, apps.CreateInput{
+		UploadID: e.upload(u, staticReport("svc")), Name: "svc", MemoryMB: 128, StartCmd: `serve --listen :8080 --title "Toko Budi"`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/app/svc", "serve", "--listen", ":8080", "--title", "Toko Budi"}; !slices.Equal(e.svc.ContainerSpec(app, u, d, nil, nil).Cmd, want) {
+		t.Errorf("binary cmd = %v", e.svc.ContainerSpec(app, u, d, nil, nil).Cmd)
+	}
+	args := "serve --up"
+	if _, redeploy, err := e.svc.UpdateSettings(ctx, u, app.ID, apps.SettingsInput{StartCmd: &args}); err != nil || !redeploy {
+		t.Fatalf("UpdateSettings: redeploy %v, %v", redeploy, err)
+	}
+	d2, err := e.svc.NewVersion(ctx, u, app.ID, e.upload(u, staticReport("svc")))
+	if err != nil || !slices.Equal(d2.StartCmd, []string{"serve", "--up"}) {
+		t.Errorf("a new version runs with %v, %v", d2.StartCmd, err)
+	}
+	if !slices.Equal(d.StartCmd, []string{"serve", "--listen", ":8080", "--title", "Toko Budi"}) {
+		t.Errorf("the old deployment changed: %v", d.StartCmd)
+	}
+
+	v := 21
+	jar := e.svc.ContainerSpec(store.App{Kind: artifact.KindJar, JavaVersion: &v}, u,
+		store.Deployment{FileName: "a.jar", JavaVersion: &v, JVMOpts: "-Xmx256m -Dmode=x", StartCmd: []string{"--spring.profiles.active=prod"}, InternalPort: 8080}, nil, nil)
+	if want := []string{"java", "-Xmx256m", "-Dmode=x", "-jar", "/app/a.jar", "--spring.profiles.active=prod"}; !slices.Equal(jar.Cmd, want) {
+		t.Errorf("jar cmd = %v", jar.Cmd)
+	}
+
+	_, _, err = e.svc.Create(ctx, u, apps.CreateInput{UploadID: e.upload(u, staticReport("x")), Name: "kutip", MemoryMB: 128, StartCmd: `serve "x`})
+	if !errors.Is(err, apps.ErrValidation) {
+		t.Errorf("unterminated quote: %v", err)
+	}
+}
+
+func TestUpdateSettingsStartCmd(t *testing.T) {
+	e := newImageEnv(t, "ghcr.io/kantor/*")
+	e.register("ghcr.io/kantor/app", "v1", digA, amd64, nineguardCfg)
+	app, d, err := e.imageApp("nine", "ghcr.io/kantor/app:v1", apps.CreateInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Deploy(context.Background(), e.user, app.ID, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	cmd := "sh -c 'echo hi'"
+	got, redeploy, err := e.svc.UpdateSettings(context.Background(), e.user, app.ID, apps.SettingsInput{StartCmd: &cmd})
+	if err != nil || !redeploy || !slices.Equal(got.StartCmd, []string{"sh", "-c", "echo hi"}) {
+		t.Fatalf("UpdateSettings = %v, %v, %v", got.StartCmd, redeploy, err)
+	}
+	if _, redeploy, _ = e.svc.UpdateSettings(context.Background(), e.user, app.ID, apps.SettingsInput{StartCmd: &cmd}); redeploy {
+		t.Error("same start command asked for a redeploy")
+	}
+	bad := "a 'b"
+	if _, _, err := e.svc.UpdateSettings(context.Background(), e.user, app.ID, apps.SettingsInput{StartCmd: &bad}); !errors.Is(err, apps.ErrValidation) {
+		t.Errorf("unterminated quote: %v", err)
+	}
+	// An image app's start command applies to the next deployment.
+	d, err = e.svc.PrepareRedeploy(context.Background(), e.user, app.ID)
+	if err != nil || !slices.Equal(d.StartCmd, []string{"sh", "-c", "echo hi"}) {
+		t.Errorf("redeploy start = %v, %v", d.StartCmd, err)
 	}
 }

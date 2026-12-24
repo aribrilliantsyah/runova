@@ -16,11 +16,12 @@ import (
 )
 
 // panel handles `runova panel set [--domain <d> | --port <p>] [--public-ip <ip>]
-// [--trusted-proxy <ip/cidr>]...`. It writes the panel address straight to the
+// [--trusted-proxy <ip/cidr>]... [--images <pattern>,...]`. It writes the panel address straight to the
 // database, for the installer to use before the service runs. The panel is
 // reached by domain or by IP:port, so each option replaces the other;
 // --public-ip and --trusted-proxy leave the address alone. --trusted-proxy
-// replaces the whole list; an empty value clears it.
+// replaces the whole list; an empty value clears it. --images sets the image
+// allowlist the same way (comma-separated) and leaves the address alone.
 func panel(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "set" {
 		fmt.Fprint(stderr, usage)
@@ -33,18 +34,20 @@ func panel(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 	publicIP := fs.String("public-ip", "", "")
 	var proxies proxyList
 	fs.Var(&proxies, "trusted-proxy", "")
+	images := fs.String("images", "", "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	var domainSet, portSet, ipSet, proxySet bool
+	var domainSet, portSet, ipSet, proxySet, imagesSet bool
 	fs.Visit(func(f *flag.Flag) {
 		domainSet = domainSet || f.Name == "domain"
 		portSet = portSet || f.Name == "port"
 		ipSet = ipSet || f.Name == "public-ip"
 		proxySet = proxySet || f.Name == "trusted-proxy"
+		imagesSet = imagesSet || f.Name == "images"
 	})
-	if (domainSet && portSet) || !(domainSet || portSet || ipSet || proxySet) {
+	if (domainSet && portSet) || !(domainSet || portSet || ipSet || proxySet || imagesSet) {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
@@ -75,6 +78,9 @@ func panel(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 	}
 	if proxySet {
 		settings.TrustedProxies = proxies.nonEmpty()
+	}
+	if imagesSet {
+		settings.ImagesAllowlist = imagePatterns(*images)
 	}
 	if domainSet {
 		host, err := caddy.ValidateDomain(*domain)
@@ -111,10 +117,23 @@ func panel(cfg config.Config, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Panel address: https://<server IP>:%d\n", settings.PanelPort)
 	case ipSet:
 		fmt.Fprintf(stdout, "Public IP: %s\n", settings.PublicIP)
+	case imagesSet && !proxySet:
+		fmt.Fprintf(stdout, "Image allowlist: %s\n", cmp.Or(strings.Join(settings.ImagesAllowlist, ", "), "none"))
 	default:
 		fmt.Fprintf(stdout, "Trusted proxies: %s\n", cmp.Or(strings.Join(settings.TrustedProxies, ", "), "none"))
 	}
 	return 0
+}
+
+// imagePatterns splits a comma-separated list, trimming and dropping empties.
+func imagePatterns(v string) []string {
+	out := []string{}
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // proxyList collects the values of a repeatable flag.

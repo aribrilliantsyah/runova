@@ -283,4 +283,7 @@ done
 [[ $back == "hello v2" ]] || fail "subdomain tidak kembali setelah domain hosting dinyalakan: '$back'"
 pass "cv-budi.apps.localhost menjawab hello v2 lewat HTTPS (sertifikat Caddy Local Authority); domain sendiri 403, label www 400, andi 404/409; mati: $off, nyala: kembali"
 
-printf '\nSemua 9 skenario lulus.\n'
+# shellcheck source=test/e2e/image.sh
+source "$here/image.sh"
+
+printf '\nSemua 13 skenario lulus.\n'

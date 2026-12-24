@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"runova/internal/apps"
 	"runova/internal/artifact"
 	"runova/internal/auth"
 	"runova/internal/dbenv"
@@ -234,17 +235,23 @@ func (s *server) deleteUpload(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	if s.apps != nil {
+		s.apps.RemoveUnusedImages(r.Context(), []string{apps.UploadImage(up)})
+	}
 	writeJSON(w, http.StatusOK, okBody)
 }
 
 // CleanupUploads removes uploads older than 24 hours: directory first, then
-// the row, so a failed removal is retried on the next run.
-func CleanupUploads(ctx context.Context, st *store.Store, now time.Time) error {
+// the row, so a failed removal is retried on the next run. The images of
+// expired image uploads are removed through svc (nil: left alone) once no
+// deployment uses them.
+func CleanupUploads(ctx context.Context, st *store.Store, svc *apps.Service, now time.Time) error {
 	expired, err := st.ExpiredUploads(ctx, now.Add(-uploadTTL).UnixMilli())
 	if err != nil {
 		return err
 	}
 	var errs []error
+	var images []string
 	for _, up := range expired {
 		if err := os.RemoveAll(up.Dir); err != nil {
 			errs = append(errs, fmt.Errorf("remove upload %s: %w", up.ID, err))
@@ -252,7 +259,12 @@ func CleanupUploads(ctx context.Context, st *store.Store, now time.Time) error {
 		}
 		if err := st.DeleteUpload(ctx, up.ID); err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		images = append(images, apps.UploadImage(up))
+	}
+	if svc != nil {
+		svc.RemoveUnusedImages(ctx, images)
 	}
 	return errors.Join(errs...)
 }

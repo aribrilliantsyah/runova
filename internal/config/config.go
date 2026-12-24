@@ -31,6 +31,8 @@ type Config struct {
 	// tests point GitHub at a local server.
 	GitHub string
 	Repo   string
+	// TelegramAPI is Telegram's bot API (RUNOVA_TELEGRAM_API); tests point it at a local server.
+	TelegramAPI string
 }
 
 // Load reads configuration through getenv, falling back to the defaults.
@@ -54,6 +56,7 @@ func Load(getenv func(string) string) Config {
 		DevSeed:       getenv("RUNOVA_DEV_SEED") == "1",
 		GitHub:        get("RUNOVA_GITHUB", "https://github.com"),
 		Repo:          get("RUNOVA_REPO", "aribrilliantsyah/runova"),
+		TelegramAPI:   get("RUNOVA_TELEGRAM_API", "https://api.telegram.org"),
 	}
 }
 

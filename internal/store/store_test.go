@@ -193,12 +193,52 @@ func TestSettingsDefaults(t *testing.T) {
 		t.Errorf("Runtimes = %v", got.Runtimes)
 	}
 	for _, id := range store.RuntimeIDs {
-		if !got.Runtimes[id] {
-			t.Errorf("runtime %s not enabled", id)
+		if got.Runtimes[id] == (id == "image") {
+			t.Errorf("runtime %s enabled = %v", id, got.Runtimes[id])
 		}
 	}
 	if err := got.Validate(); err != nil {
 		t.Errorf("defaults invalid: %v", err)
+	}
+}
+
+func TestDefaultSettingsImage(t *testing.T) {
+	got, err := newStore(t).Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := got.Runtimes["image"]; !ok || v || got.ImageMaxMB != 2048 || got.ImagesAllowlist == nil || len(got.ImagesAllowlist) != 0 {
+		t.Fatalf("image defaults: runtime %v/%v max %d allowlist %#v", v, ok, got.ImageMaxMB, got.ImagesAllowlist)
+	}
+}
+
+func TestValidateImageSettings(t *testing.T) {
+	s := newStore(t)
+	base, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	many := make([]string, store.MaxImagePatterns+1)
+	for i := range many {
+		many[i] = "ghcr.io/a/b"
+	}
+	cases := map[string]func(*store.Settings){
+		"max 0":       func(v *store.Settings) { v.ImageMaxMB = 0 },
+		"max 20001":   func(v *store.Settings) { v.ImageMaxMB = 20001 },
+		"bad pattern": func(v *store.Settings) { v.ImagesAllowlist = []string{"https://ghcr.io/a/b"} },
+		"21 patterns": func(v *store.Settings) { v.ImagesAllowlist = many },
+	}
+	for name, mut := range cases {
+		v := base
+		mut(&v)
+		if v.Validate() == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	v := base
+	v.ImageMaxMB, v.ImagesAllowlist = 20000, many[:store.MaxImagePatterns]
+	if err := v.Validate(); err != nil {
+		t.Errorf("valid image settings rejected: %v", err)
 	}
 }
 
@@ -273,7 +313,7 @@ func TestSettingsValidate(t *testing.T) {
 		}
 		return store.Settings{
 			DefaultQuota:  store.Quota{Apps: 3, MemoryMB: 1024, Databases: 3, PGConnections: 20},
-			UploadLimitMB: 500, MaxPendingUploads: 5, PortMin: 20000, PortMax: 20999, Runtimes: rt,
+			UploadLimitMB: 500, MaxPendingUploads: 5, PortMin: 20000, PortMax: 20999, Runtimes: rt, ImageMaxMB: 2048,
 		}
 	}
 	cases := []struct {
