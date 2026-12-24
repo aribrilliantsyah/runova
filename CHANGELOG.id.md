@@ -4,9 +4,12 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
-## [Belum dirilis]
+## [0.4.0] - 2026-12-24
 
 ### Ditambahkan
+- Canvas workspace menampilkan aplikasi, database PostgreSQL, dan hubungan yang dikonfigurasi. Klik kartu untuk membuka layanan, simpan posisinya di browser, atau buka DBX self-hosted jika diaktifkan.
+- Koneksi MCP hanya-baca menampilkan workspace pemilik key melalui `/mcp`. Buat, lihat daftar, dan cabut key bernama dengan `runova mcp`. Migrasi SQLite 0009 menyimpan hash key dan waktu kedaluwarsa.
+- Panel memakai tema gading dan arang dengan penanda menu membulat. Modul terminal dimuat saat dibuka, dan daftar aplikasi memakai kembali informasi server di antara penyegaran.
 - **Parameter program untuk JAR dan binary.** Bagian **Parameter** di halaman Deploy dan kolom di Lanjutan → Runtime menerima argumen yang ditambahkan di belakang nama program, misalnya `serve --listen :8080` atau `--spring.profiles.active=prod`; kutip mengelompokkan kata, tanpa shell. Opsi JVM (`-Xmx256m -Dnama=nilai`) pindah ke bagian yang sama. API: `start_cmd` di `POST /api/apps` dan `PATCH /api/apps/{id}` kini berlaku untuk semua jenis app; berlaku setelah deploy ulang.
 - **Setelan untuk deploy Docker image.** Runtime `image` baru (mati secara bawaan), `image_max_mb` (bawaan 2048, 1–20000), dan allowlist image (`images_allowlist`, maksimal 20 pola). Allowlist hanya bisa diubah di server lewat `runova panel set --images 'ghcr.io/acme/*,ghcr.io/acme/app'` (`""` mengosongkan); `PUT /api/settings` mempertahankan daftar yang tersimpan.
 - **Membuat, men-deploy, dan me-rollback app Docker image.** App image berjalan sebagai `repo@digest` dengan isolasi yang sama seperti app lain (user biasa, batas memori, rootfs read-only); tidak ada artefak yang di-mount. Perintah start opsional (satu baris, `sh -c '...'` bila butuh shell) menggantikan entrypoint image, folder kerja image dipertahankan, dan variabel kosong dibiarkan tidak diatur sehingga nilai bawaan image berlaku. App image wajib memakai path folder absolut dan menyimpan folder yang ditandai `VOLUME` oleh image. Setiap deploy, versi baru, deploy ulang, dan rollback memeriksa lagi runtime image dan allowlist, serta menarik image berdasarkan digest dengan login registry app bila server sudah tidak memilikinya. Health check menunggu sampai 120 detik.
@@ -211,6 +214,7 @@ Rilis pertama.
 - Pengguna dengan kuota (aplikasi, memori, CPU, database), batas login, log aktivitas, notifikasi.
 - Migrasi database berversi dengan cadangan otomatis.
 
+[0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/aribrilliantsyah/runova/compare/v0.3.13...v0.3.14
 [0.3.13]: https://github.com/aribrilliantsyah/runova/compare/v0.3.12...v0.3.13

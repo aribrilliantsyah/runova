@@ -30,9 +30,9 @@
 /* Apps */
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
 .stats.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-.stat{border:1px solid var(--line);border-radius:var(--r);padding:11px 13px;background:var(--raised)}
+.stat{border:1px solid var(--line);border-radius:var(--r);padding:13px 15px;background:linear-gradient(135deg,var(--panel),var(--raised));box-shadow:inset 0 1px var(--glint)}
 .stat .l{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat .l .lucide{width:14px;height:14px}
+.stat .l .lucide{width:16px;height:16px;color:var(--accent)}
 .stat .v{font:600 18px var(--sans);letter-spacing:-.01em;margin:4px 0 8px;font-variant-numeric:tabular-nums}
 .stat .v small{font:400 12px var(--sans);color:var(--muted)}
 .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
@@ -996,3 +996,17 @@ table.uapps .u-open{width:1%}
 #imgcard code,.imgallow li{overflow-wrap:anywhere}
 .imgallow{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .imgallow li{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:var(--raised);font-size:12.5px}
+
+/* Workspace topology. Only the diagram scrolls on narrow screens. */
+.canvas-page .ph{flex-wrap:wrap}
+.canvas-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.canvas-tools>span{margin-right:auto;color:var(--muted)}
+.canvas-tools select.f{width:auto;height:28px}
+.canvas-viewport{height:clamp(320px,65vh,800px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-lg);background:radial-gradient(var(--line-2) 1px,transparent 1px) 0 0/16px 16px var(--raised)}
+.canvas-stage{position:relative}
+.canvas-stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--accent);stroke-width:2}
+.canvas-node{position:absolute;left:0;top:0;width:216px;height:90px;display:grid;align-content:center;gap:3px;padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow);text-decoration:none;touch-action:none;user-select:none}
+.canvas-node:hover,.canvas-node:focus-visible{border-color:var(--accent);z-index:1}
+.canvas-node small{display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
+.canvas-node strong{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.canvas-node .sub{font-size:12px;color:var(--muted)}

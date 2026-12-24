@@ -4,9 +4,12 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-24
 
 ### Added
+- Workspace Canvas shows your apps, PostgreSQL databases and their configured links. Open a service from its card, save its position in your browser or open your self-hosted DBX when enabled.
+- Read-only MCP connections expose the owner's workspace through `/mcp`. Issue, list and revoke named keys with `runova mcp`. SQLite migration 0009 stores key digests and expiry times.
+- The panel uses ivory and charcoal themes with a rounded sidebar selection. Terminal modules load on demand, and the app list reuses server information between refreshes.
 - **Program arguments for JARs and binaries.** The **Parameter** section on the Deploy page and a field in Lanjutan → Runtime take arguments that are added after the program, such as `serve --listen :8080` or `--spring.profiles.active=prod`; quotes group words and no shell is involved. The JVM options (`-Xmx256m -Dname=value`) moved to the same section. API: `start_cmd` in `POST /api/apps` and `PATCH /api/apps/{id}` now works for every kind of app; it applies after a redeploy.
 - **Settings for deploying Docker images.** New `image` runtime (off by default), `image_max_mb` (default 2048, 1–20000) and an image allowlist (`images_allowlist`, up to 20 patterns). The allowlist can only be changed on the server with `runova panel set --images 'ghcr.io/acme/*,ghcr.io/acme/app'` (`""` clears it); `PUT /api/settings` keeps the stored list.
 - **Create, deploy and roll back Docker image apps.** An image app runs `repo@digest` with the same isolation as every other app (non-root user, memory limit, read-only root filesystem); no artifact is mounted. An optional start command (one line, `sh -c '...'` when a shell is needed) replaces the image's entrypoint, the image's working directory is kept, and empty variables stay unset so the image's own values apply. Image apps must use absolute folder paths and keep the folders the image marks as `VOLUME`. Each deploy, new version, redeploy and rollback checks the image runtime and allowlist again, and pulls the image by digest with the app's registry login when the server no longer has it. The health check waits up to 120 seconds.
@@ -211,6 +214,7 @@ First release.
 - Users with quotas (apps, memory, CPU, databases), login limit, activity log, notifications.
 - Versioned database migrations with automatic backups.
 
+[0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/aribrilliantsyah/runova/compare/v0.3.13...v0.3.14
 [0.3.13]: https://github.com/aribrilliantsyah/runova/compare/v0.3.12...v0.3.13

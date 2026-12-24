@@ -1,17 +1,31 @@
-import { Terminal } from "/assets/vendor/xterm/xterm.mjs";
-import { FitAddon } from "/assets/vendor/xterm/addon-fit.mjs";
 import * as api from "/assets/js/api.js";
 import { h, icon } from "/assets/js/dom.js";
 
+import { toast } from "/assets/js/toast.js";
+
 let open = null;
+let generation = 0;
 
 /**
  * openTerminal({id, name}) shows a drawer at the bottom of the page with a shell in the app's
  * container. Binary WebSocket frames carry stdin/stdout; a text frame {"type":"resize"} sizes the TTY.
  * One drawer at a time; opening another closes the first.
  */
-export function openTerminal({ id, name }) {
+export async function openTerminal({ id, name }) {
   open?.close();
+  const request = ++generation;
+  let modules;
+  try {
+    modules = await Promise.all([
+      import("/assets/vendor/xterm/xterm.mjs"),
+      import("/assets/vendor/xterm/addon-fit.mjs"),
+    ]);
+  } catch {
+    if (request === generation) toast("Terminal gagal dimuat. Coba buka lagi.", "err");
+    return;
+  }
+  if (request !== generation) return;
+  const [{ Terminal }, { FitAddon }] = modules;
   const term = new Terminal({
     cursorBlink: true,
     fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
@@ -71,4 +85,7 @@ export function openTerminal({ id, name }) {
   return handle;
 }
 
-export const closeTerminal = () => open?.close();
+export function closeTerminal() {
+  generation++;
+  open?.close();
+}

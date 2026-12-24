@@ -26,6 +26,7 @@
 - **Unggah hasil build, langsung jalan.** Taruh file `.jar` (Java, Kotlin, Scala, …) atau binary Linux (Go, Rust, C++, .NET, …). Runova membaca filenya, memilih runtime yang pas, lalu menjalankannya. Tanpa source code, tanpa proses build.
 - **Atau deploy Docker image.** Sebut image dari registry (publik, atau privat dengan login tersimpan), dan Runova mengunci digest-nya lalu menjalankannya dengan isolasi, kuota, deploy tanpa jeda, dan rollback yang sama. Admin memilih registry mana yang diizinkan.
 - **Domain sendiri, HTTPS sudah termasuk.** Beri aplikasi alamat seperti `billing.perusahaan.co.id`, atau biarkan tim memilih nama di bawah domain yang Anda daftarkan sekali. Sertifikat diurus otomatis.
+- **Canvas.** Lihat aplikasi dan database PostgreSQL milikmu beserta koneksi yang dikonfigurasi di Runova. Klik kartu untuk membuka detail. Posisi kartu disimpan di browser. Jika admin mengaktifkan DBX di menu Server, kamu juga bisa membuka DBX self-hosted dari canvas.
 - **Database untuk setiap pengguna.** PostgreSQL ikut terpasang. Tiap pengguna membuat database di panel, dan data koneksinya terisi sendiri ke aplikasi.
 - **File dan query dari browser.** Lihat, unggah, dan unduh file aplikasi, intip isi tabel, dan jalankan SQL tanpa memasang apa pun.
 - **Semua terpisah rapi.** Tiap aplikasi berjalan di container sendiri dengan batas memori dan disk, dan memakai core CPU server bersama. Pengguna hanya melihat aplikasinya sendiri, dan admin mengatur kuota.
@@ -131,6 +132,25 @@ Di HP, panel berpindah ke navigasi bawah:
 Lupa password? `sudo -u runova env RUNOVA_DATA=/var/lib/runova runova admin reset-password admin`
 
 Membuka firewall di penyedia cloud, mengatur DNS, menaruh Runova di belakang nginx, dan mengatasi masalah ada di **[panduan pemasangan lengkap](docs/install-ubuntu.id.md)** dan **[nginx di depan Runova](docs/nginx-front-proxy.id.md)**.
+
+## Hubungkan klien MCP
+
+Di server Runova, buat satu koneksi per klien. Ganti `budi` dengan username Runova pemilik aplikasi.
+
+```sh
+sudo -u runova runova mcp create budi laptop
+sudo -u runova runova mcp list budi
+```
+
+Perintah pertama menampilkan key satu kali. Simpan di penyimpanan rahasia klien. Pilih transport **Streamable HTTP**, gunakan URL HTTPS panel dengan path `/mcp`, dan kirim key sebagai header `Authorization: Bearer <key>`. Untuk Codex, simpan key di variabel lingkungan `RUNOVA_MCP_KEY` dan tambahkan konfigurasi ini ke `config.toml`.
+
+```toml
+[mcp_servers.runova]
+url = "https://panel.example.com/mcp"
+bearer_token_env_var = "RUNOVA_MCP_KEY"
+```
+
+Tool `get_workspace` membaca inventaris aplikasi dan database milik pengguna. Field `database_id` menghubungkan aplikasi ke database. Key berlaku 90 hari. Perubahan password dan penghapusan akun membatalkan key pengguna. Untuk memutus satu koneksi, jalankan `sudo -u runova runova mcp revoke budi laptop`.
 
 ## Perbarui
 

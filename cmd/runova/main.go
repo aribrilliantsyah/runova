@@ -34,6 +34,9 @@ const usage = `Usage: runova <command>
   admin create <username>        create an admin with a random password
   admin reset-password <user>    set a new random password
   admin exists                   exit 0 if an admin exists, 1 if none does
+  mcp create <user> <name>       issue a read-only MCP key valid for 90 days
+  mcp list <user>                list active MCP connections
+  mcp revoke <user> <name>       revoke an MCP key
   db version                     print the database schema version and the newest one this binary knows
   update [--version X.Y.Z] [--check] [--yes]
                                  update Runova to the latest release (needs sudo; --check only checks)
@@ -73,6 +76,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return check(cfg, stdout)
 	case "admin":
 		return admin(cfg, args[1:], stdout, stderr)
+	case "mcp":
+		return mcpCommand(cfg, args[1:], stdout, stderr)
 	case "db":
 		return dbCmd(cfg, args[1:], stdout, stderr)
 	case "update":

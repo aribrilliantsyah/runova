@@ -15,7 +15,9 @@ const FILTERS = [
 export async function renderApps(root) {
   const u = session.current();
   let data = null;
-  let info = { public_ip: "" };
+  let info;
+  let infoUpdated = 0;
+  let request = 0;
   let filter = "all";
   let text = "";
   let showAll = false;
@@ -27,7 +29,14 @@ export async function renderApps(root) {
   root.append(h("section", {}, h("div", { class: "ph" }, heading, h("div", { class: "acts" }, deployBtn)), body));
 
   async function load() {
-    const [apps, inf] = await Promise.all([api.get(`/api/apps${showAll ? "?all=1" : ""}`), api.get("/api/info")]);
+    const current = ++request;
+    const refreshInfo = Date.now() - infoUpdated >= 60000;
+    const [apps, inf] = await Promise.all([
+      api.get(`/api/apps${showAll ? "?all=1" : ""}`),
+      refreshInfo ? api.get("/api/info") : info,
+    ]);
+    if (current !== request) return;
+    if (refreshInfo) infoUpdated = Date.now();
     data = apps;
     info = inf;
     render();
@@ -47,12 +56,13 @@ export async function renderApps(root) {
     const apps = data.apps;
     if (!apps.length && !showAll) {
       body.replaceChildren(
+        quotaStats(data.usage),
         h(
           "div",
           { class: "empty" },
           h("span", { class: "ic" }, icon("cloud-upload")),
           h("b", {}, "Belum ada aplikasi"),
-          h("span", {}, "Unggah .jar atau binary Linux hasil build, lalu Runova menjalankannya."),
+          h("span", {}, "Mulai dengan JAR, binary Linux, atau image container."),
           h("div", { class: "rowflex" },
             h("a", { class: "btn pri", href: "#/deploy" }, icon("rocket"), "Deploy aplikasi pertama"),
             u.role === "admin" ? h("button", { class: "btn", type: "button", id: "allusers", "aria-pressed": "false", onclick: async () => { showAll = true; await load(); } }, icon("users"), "Lihat aplikasi semua pengguna") : null),

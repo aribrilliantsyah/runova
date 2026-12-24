@@ -1,5 +1,5 @@
 import * as api from "/assets/js/api.js";
-import { h, icon, fmtBytes, fmtDate, fmtDateTime, copyText, fill, setBar } from "/assets/js/dom.js";
+import { h, icon, fmtBytes, fmtDate, fmtDateTime, copyText, fill, setBar, poll } from "/assets/js/dom.js";
 import { act } from "/assets/js/components/act.js";
 import { dialog, confirm } from "/assets/js/components/dialog.js";
 import { pgLogo } from "/assets/js/kinds.js";
@@ -23,10 +23,11 @@ function kvRow(label, value, { secret = false } = {}) {
 }
 
 export async function renderDatabases(root) {
+  const requested = Number(new URLSearchParams(location.hash.split("?")[1]).get("id"));
   const me = session.current();
   let data = await api.get("/api/databases");
   let info = await api.get("/api/info");
-  let selected = null;
+  let selected = data.databases.find((d) => d.id === requested)?.id ?? null;
   let conn = null;
   let revealed = null;
 
@@ -283,16 +284,11 @@ export async function renderDatabases(root) {
   render();
   if (selected) loadConn();
 
-  const timer = setInterval(async () => {
-    if (document.visibilityState !== "visible" || document.querySelector(".dlg-scrim")) return;
-    try {
-      const next = await api.get("/api/databases");
-      const same = JSON.stringify(next) === JSON.stringify(data);
-      data = next;
-      if (!same) render();
-    } catch {
-      // the next tick retries
-    }
+  return poll(async () => {
+    if (document.querySelector(".dlg-scrim")) return;
+    const next = await api.get("/api/databases");
+    const same = JSON.stringify(next) === JSON.stringify(data);
+    data = next;
+    if (!same) render();
   }, POLL_MS);
-  return () => clearInterval(timer);
 }

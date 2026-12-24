@@ -1,5 +1,5 @@
 import * as api from "/assets/js/api.js";
-import { h, icon, row, clear, fill } from "/assets/js/dom.js";
+import { h, icon, row, clear, fill, poll } from "/assets/js/dom.js";
 import { act } from "/assets/js/components/act.js";
 import { confirm } from "/assets/js/components/dialog.js";
 import { guide } from "/assets/js/components/guide.js";
@@ -101,9 +101,9 @@ export function renderDomains(page) {
     render();
   }
   load().catch((e) => toast(e.message, "err"));
-  const timer = setInterval(() => {
-    if (document.visibilityState === "visible" && state.domains.some((d) => d.status !== "active") && !document.activeElement?.matches?.("input,select")) load().catch(() => {});
+  const stop = poll(() => {
+    if (state.domains.some((d) => d.status !== "active") && !document.activeElement?.matches?.("input,select")) return load();
   }, 5000);
-  return { node, cleanup: () => clearInterval(timer) };
+  return { node, cleanup: stop };
 }
 

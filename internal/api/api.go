@@ -106,6 +106,7 @@ func New(cfg Config) http.Handler {
 	admin := func(h http.HandlerFunc) http.HandlerFunc { return s.sessions.Require(true, writeError, h) }
 
 	mux := http.NewServeMux()
+	mux.Handle("/mcp", s.mcpHandler())
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", user(s.logout))
 	mux.HandleFunc("GET /api/me", user(s.me))

@@ -1,19 +1,31 @@
-/* Runova design tokens. Warm neutrals and one clay accent; no gradients. */
+/* Runova design tokens. Shared colors and materials for the panel and its window chrome. */
 :root{
-  --canvas:#F3F1EA; --panel:#FFFFFF; --raised:#FBFAF7; --hover:#F1EEE6; --line:#E7E3D9; --line-2:#D9D4C7;
-  --text:#1D1C1A; --muted:#6B6860; --faint:#8E8A80;
-  --accent:#C96442; --accent-h:#B5583A; --on-accent:#fff; --accent-soft:#F7EAE3;
-  --ok:#2F7D4F; --ok-bg:#E6F2EA; --warn:#97600F; --warn-bg:#F7EDDB; --err:#B53A2E; --err-bg:#F8E4E0; --info:#3D5A80; --info-bg:#E6ECF4;
-  --sans:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
-  --r:8px; --r-lg:12px;
+  --canvas:#faf9f5; --panel:#fff; --raised:#faf9f5; --hover:#efede7; --line:#e4e1d9; --line-2:#d0cbc1;
+  --text:#24231f; --muted:#5f5c54; --faint:#6b675e;
+  --accent:#34322e; --accent-h:#1a1917; --on-accent:#faf9f5; --accent-soft:#efece3;
+  --selection:rgb(150 128 84 / .15);
+  --ok:#49463e; --ok-bg:#eeece5; --warn:#804c34; --warn-bg:#f8ede4; --err:#983f2a; --err-bg:#f9e9e3; --info:var(--muted); --info-bg:var(--raised);
+  --sans:-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  --r:11px; --r-lg:17px;
   --scrim:rgba(20,20,19,.45);
+  --glass:rgb(255 255 255 / .68); --glint:rgb(255 255 255 / .85);
+  --wash:var(--canvas);
+  --shadow:0 4px 20px rgb(36 35 31 / .06);
   color-scheme:light;
 }
 :root[data-theme=dark]{
-  --canvas:#141413; --panel:#1C1B1A; --raised:#21201E; --hover:#262523; --line:#2E2D2A; --line-2:#3A3935;
-  --text:#EDEBE4; --muted:#A3A097; --faint:#8A8780;
-  --accent:#D97757; --accent-h:#E38A6C; --on-accent:#141413; --accent-soft:#33241D;
-  --ok:#5DB07F; --ok-bg:#1A2B21; --warn:#D7A04E; --warn-bg:#30261A; --err:#E5806F; --err-bg:#33201C; --info:#8FAAD0; --info-bg:#1D2531;
+  --canvas:#100f0e; --panel:#1a1917; --raised:#211f1d; --hover:#302e29; --line:#37352f; --line-2:#4c4942;
+  --text:#faf9f5; --muted:#c2bdb3; --faint:#a9a398;
+  --accent:#eae3d2; --accent-h:#faf9f5; --on-accent:#1a1917; --accent-soft:#363228;
+  --selection:rgb(244 231 201 / .14);
+  --ok:#d5d0c4; --ok-bg:#302e29; --warn:#e3ac87; --warn-bg:#352b25; --err:#f0a28a; --err-bg:#382723; --info:var(--muted); --info-bg:var(--raised);
   --scrim:rgba(0,0,0,.6);
+  --glass:rgb(36 35 31 / .82); --glint:rgb(250 249 245 / .12);
+  --wash:var(--canvas);
+  --shadow:0 4px 20px rgb(0 0 0 / .2);
   color-scheme:dark;
+}
+
+@media (prefers-reduced-transparency:reduce){
+  :root,:root[data-theme=dark]{--glass:var(--panel);--wash:var(--canvas)}
 }

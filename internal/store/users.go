@@ -228,6 +228,9 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
 			return fmt.Errorf("delete sessions: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mcp_keys WHERE user_id = ?`, id); err != nil {
+			return err
+		}
 		return nil
 	})
 }

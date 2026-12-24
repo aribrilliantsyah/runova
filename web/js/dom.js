@@ -194,23 +194,30 @@ export function debounce(fn, ms) {
  */
 export function poll(fn, ms) {
   let timer = null;
+  let stopped = false;
+  let running = false;
+  const schedule = () => {
+    if (!stopped && document.visibilityState === "visible") timer = setTimeout(tick, ms);
+  };
   const tick = async () => {
     timer = null;
-    if (document.visibilityState === "visible") {
-      try {
-        await fn();
-      } catch {
-        // the next tick retries
-      }
+    running = true;
+    try {
+      await fn();
+    } catch {
+      // The next tick retries.
+    } finally {
+      running = false;
+      schedule();
     }
-    if (stopped === false) timer = setTimeout(tick, ms);
   };
-  let stopped = false;
   const onVisible = () => {
-    if (document.visibilityState === "visible" && !stopped && timer === null) tick();
+    clearTimeout(timer);
+    timer = null;
+    if (document.visibilityState === "visible" && !running) tick();
   };
   document.addEventListener("visibilitychange", onVisible);
-  timer = setTimeout(tick, ms);
+  schedule();
   return () => {
     stopped = true;
     clearTimeout(timer);

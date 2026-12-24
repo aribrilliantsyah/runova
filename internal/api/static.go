@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -89,6 +90,11 @@ func newPanel(fsys fs.FS) *panel {
 		return strings.TrimSuffix(name, ext) + "." + hash + ext
 	}
 	rewrite := func(owner string, b []byte) []byte {
+		// Large standalone files such as xterm contain no panel URLs.
+		// Serve their original buffer without allocating a rewritten copy.
+		if !bytes.Contains(b, []byte(assetPrefix)) {
+			return b
+		}
 		return assetRefRE.ReplaceAllFunc(b, func(ref []byte) []byte {
 			name := strings.TrimPrefix(string(ref), assetPrefix)
 			if _, ok := raw[name]; !ok || name == "index.html" {

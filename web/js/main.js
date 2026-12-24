@@ -24,6 +24,16 @@ const SESSION_ENDED = "Sesi berakhir, silakan masuk lagi";
 
 // view: which sidebar entry is current and which mobile chrome applies.
 route("/", () => {}, { redirect: DEFAULT_ROUTE });
+route("/canvas", async (root) => {
+  const page = h("section", { class: "canvas-page" });
+  root.append(page);
+  try {
+    const { renderCanvas } = await import("/assets/js/pages/canvas.js");
+    if (page.isConnected) await renderCanvas(page);
+  } catch (e) {
+    page.replaceChildren(h("p", { class: "err", role: "alert" }, e.message));
+  }
+}, { view: "canvas", crumb: [["network", "Canvas", "/canvas"]] });
 route("/apps", renderApps, { view: "apps", crumb: [["package", "Aplikasi", "/apps"]] });
 route("/apps/:id/:tab?/:sub?", renderApp, { view: "app" });
 route("/account", renderAccount, { view: "account", crumb: [["container", "Registry", "/account"]] });

@@ -10,7 +10,7 @@ import { toast } from "/assets/js/toast.js";
 const UPDATE_COMMAND = "sudo runova update";
 const UPDATE_POLL_MS = 30 * 60 * 1000;
 
-const NAV_KEY = { apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
+const NAV_KEY = { canvas: "canvas", apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
 
 /**
  * buildShell({onLogout}) → {root, content, setView, setCrumb, refresh, mbar, destroy}.
@@ -56,6 +56,7 @@ export function buildShell({ onLogout }) {
         "nav",
         { class: "nav", "aria-label": "Utama" },
         navLink("apps", "/apps", "package", "Aplikasi", true),
+        navLink("canvas", "/canvas", "network", "Canvas"),
         navLink("new", "/deploy", "cloud-upload", "Deploy baru"),
         navLink("db", "/databases", "database", "Database", true),
         navLink("activity", "/activity", "history", "Aktivitas"),
@@ -162,6 +163,7 @@ export function buildShell({ onLogout }) {
   const mlist = h(
     "div",
     { class: "mlist" },
+    mitem("network", "Canvas", () => (location.hash = "#/canvas")),
     admin ? mitem("history", "Aktivitas", () => (location.hash = "#/activity")) : null,
     admin ? mitem("server", "Server", () => (location.hash = "#/server")) : null,
     themeItem,
@@ -238,25 +240,31 @@ export function buildShell({ onLogout }) {
     if (el) el.textContent = text;
   };
 
+  function showAppUsage(r) {
+    appList = r.apps;
+    const use = r.usage;
+    const memP = pct(use.memory_mb, use.quota.memory_mb);
+    const diskP = pct(use.disk_mb || 0, use.quota.disk_mb || 0);
+    setBar(memBar, memP);
+    setBar(diskBar, diskP);
+    setBar(sheetMem, memP);
+    setBar(sheetDisk, diskP);
+    memPct.textContent = sheetMemPct.textContent = `${memP}%`;
+    diskPct.textContent = sheetDiskPct.textContent = `${diskP}%`;
+    sheetUsage.textContent = `${r.apps.length} dari ${use.quota.apps} aplikasi`;
+    memBar.title = sheetMem.title = `Memori ${fmtMB(use.memory_mb)} dibagikan dari ${fmtMB(use.quota.memory_mb)}`;
+    diskBar.title = sheetDisk.title = `Disk ${fmtMB(use.disk_mb || 0)} dibagikan dari ${fmtMB(use.quota.disk_mb || 0)}`;
+    setCount("apps", String(r.apps.length));
+  }
+
+  function showDatabaseCount(r) {
+    setCount("db", `${r.used}/${r.limit}`);
+  }
+
   async function refresh() {
     const jobs = [
-      api.get("/api/apps").then((r) => {
-        appList = r.apps;
-        const use = r.usage;
-        const memP = pct(use.memory_mb, use.quota.memory_mb);
-        const diskP = pct(use.disk_mb || 0, use.quota.disk_mb || 0);
-        setBar(memBar, memP);
-        setBar(diskBar, diskP);
-        setBar(sheetMem, memP);
-        setBar(sheetDisk, diskP);
-        memPct.textContent = sheetMemPct.textContent = `${memP}%`;
-        diskPct.textContent = sheetDiskPct.textContent = `${diskP}%`;
-        sheetUsage.textContent = `${r.apps.length} dari ${use.quota.apps} aplikasi`;
-        memBar.title = sheetMem.title = `Memori ${fmtMB(use.memory_mb)} dibagikan dari ${fmtMB(use.quota.memory_mb)}`;
-        diskBar.title = sheetDisk.title = `Disk ${fmtMB(use.disk_mb || 0)} dibagikan dari ${fmtMB(use.quota.disk_mb || 0)}`;
-        setCount("apps", String(r.apps.length));
-      }),
-      api.get("/api/databases").then((r) => setCount("db", `${r.used}/${r.limit}`)),
+      api.get("/api/apps").then(showAppUsage),
+      api.get("/api/databases").then(showDatabaseCount),
     ];
     if (admin) jobs.push(api.get("/api/users?limit=1").then((r) => setCount("users", String(r.total))));
     await Promise.allSettled(jobs);
@@ -269,7 +277,7 @@ export function buildShell({ onLogout }) {
       if (a.dataset.nav === key) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
-    const more = view === "server" || (admin && view === "activity");
+    const more = view === "canvas" || view === "server" || (admin && view === "activity");
     moreBtn.toggleAttribute("aria-current", more);
     if (more) moreBtn.setAttribute("aria-current", "page");
     closeSheetQuiet();
@@ -298,6 +306,8 @@ export function buildShell({ onLogout }) {
     setView,
     setCrumb,
     refresh,
+    showAppUsage,
+    showDatabaseCount,
     refreshBell: bellCtl.refresh,
     mbar: { prev: mprev, prevText: mprev.lastChild, next: mnext, deploy: mdeploy },
     destroy() {
