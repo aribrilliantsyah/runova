@@ -1,12 +1,13 @@
 import * as api from "/assets/js/api.js";
 import { h, icon } from "/assets/js/dom.js";
 import { dialog } from "/assets/js/components/dialog.js";
+import { appSections } from "/assets/js/pages/apps.js";
 
 export async function renderProjects(root) {
   const body = h("div", { class: "pb" });
   const create = h("button", { class: "btn pri", id: "new-project", type: "button", onclick: createProject }, icon("plus"), "Buat proyek");
   const page = h("section", {},
-    h("header", { class: "ph" }, h("h1", {}, "Proyek"), h("div", { class: "acts" }, create)), body);
+    h("header", { class: "ph" }, h("h1", {}, "Proyek"), h("div", { class: "acts" }, create)), appSections("projects"), body);
   root.append(page);
 
   async function createProject() {
@@ -24,19 +25,17 @@ export async function renderProjects(root) {
     body.replaceChildren(h("p", { class: "loading", role: "status" }, "Memuat proyek…"));
     try {
       const projects = await api.get("/api/projects");
-      body.replaceChildren(h("div", { class: "project-list" },
-        ...projects.map(p => projectLink(p.name, "#/projects/" + p.id)),
-        projectLink("Aplikasi yang sudah ada", "#/apps", "package"),
-        projectLink("Kelola database", "#/databases", "database"),
-      ));
+      body.replaceChildren(projects.length ? h("div", { class: "project-list" },
+        projects.map(p => projectLink(p.name, "#/projects/" + p.id)),
+      ) : h("p", { class: "muted" }, "Belum ada proyek. Buat proyek untuk mengelompokkan aplikasi dan database."));
     } catch (e) {
       body.replaceChildren(h("p", { class: "err", role: "alert" }, e.message),
         h("button", { class: "btn", type: "button", onclick: load }, "Coba lagi"));
     }
   }
 
-  function projectLink(name, href, symbol = "network") {
-    return h("a", { class: "project-link", href }, icon(symbol), h("strong", {}, name), icon("chevron-right"));
+  function projectLink(name, href) {
+    return h("a", { class: "project-link", href }, icon("network"), h("strong", {}, name), icon("chevron-right"));
   }
   await load();
 }

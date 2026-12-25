@@ -10,7 +10,7 @@ import { toast } from "/assets/js/toast.js";
 const UPDATE_COMMAND = "sudo runova update";
 const UPDATE_POLL_MS = 30 * 60 * 1000;
 
-const NAV_KEY = { projects: "projects", apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
+const NAV_KEY = { projects: "apps", apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
 
 /**
  * buildShell({onLogout}) → {root, content, setView, setCrumb, refresh, mbar, destroy}.
@@ -56,7 +56,6 @@ export function buildShell({ onLogout }) {
         "nav",
         { class: "nav", "aria-label": "Utama" },
         navLink("apps", "/apps", "package", "Aplikasi", true),
-        navLink("projects", "/projects", "network", "Proyek"),
         navLink("new", "/deploy", "cloud-upload", "Deploy baru"),
         navLink("db", "/databases", "database", "Database", true),
         navLink("activity", "/activity", "history", "Aktivitas"),
@@ -163,7 +162,6 @@ export function buildShell({ onLogout }) {
   const mlist = h(
     "div",
     { class: "mlist" },
-    mitem("network", "Proyek", () => (location.hash = "#/projects")),
     admin ? mitem("history", "Aktivitas", () => (location.hash = "#/activity")) : null,
     admin ? mitem("server", "Server", () => (location.hash = "#/server")) : null,
     themeItem,
@@ -278,7 +276,7 @@ export function buildShell({ onLogout }) {
       if (a.dataset.nav === key) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
-    const more = view === "projects" || view === "server" || (admin && view === "activity");
+    const more = view === "server" || (admin && view === "activity");
     moreBtn.toggleAttribute("aria-current", more);
     if (more) moreBtn.setAttribute("aria-current", "page");
     closeSheetQuiet();

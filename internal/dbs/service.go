@@ -257,6 +257,13 @@ func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix stri
 	}
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
+	settings, err := s.Store.Settings(ctx)
+	if err != nil {
+		return store.Database{}, err
+	}
+	if settings.PostgreSQLCreateDisabled {
+		return store.Database{}, invalid("Admin menonaktifkan pembuatan database PostgreSQL baru")
+	}
 	existing, err := s.Store.DatabasesByUser(ctx, u.ID)
 	if err != nil {
 		return store.Database{}, err

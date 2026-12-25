@@ -26,7 +26,7 @@ export async function renderTelegram(root) {
 
   function paint() {
     if (!state.bot) {
-      return fill(body, h("p", { class: "muted" }, "Bot Telegram belum dipasang di server ini. ", session.isAdmin() ? h("a", { class: "link", href: "#/server" }, "Pasang di halaman Server.") : "Minta admin memasangnya di halaman Server."));
+      return fill(body, h("p", { class: "muted" }, "Bot Telegram belum dipasang di server ini. ", session.isAdmin() ? h("a", { class: "link", href: "#/server/integrations" }, "Pasang di halaman Server.") : "Minta admin memasangnya di halaman Server."));
     }
     if (state.chat) {
       const off = h("button", { class: "btn", id: "tg-off", type: "button" }, "Putuskan");

@@ -49,7 +49,7 @@ route("/dbx", renderDBX, { view: "db", crumb: [["database", "Database", "/databa
 route("/activity", renderActivity, { view: "activity", crumb: [["history", "Aktivitas", "/activity"]] });
 route("/users", renderUsers, { view: "users", admin: true, crumb: [["users", "Pengguna", "/users"]] });
 route("/users/:id", renderUser, { view: "users", admin: true, crumb: [["users", "Pengguna", "/users"]] });
-route("/server", renderServer, { view: "server", admin: true, crumb: [["server", "Server", "/server"]] });
+route("/server/:section?", renderServer, { view: "server", admin: true, crumb: [["server", "Server", "/server"]] });
 
 let shell = null;
 let stopRouter = null;

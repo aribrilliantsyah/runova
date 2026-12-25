@@ -115,7 +115,7 @@ try {
   await page.click(".dlg button:has-text('Batal')");
 
   step("Server: the allowlist is read-only with the command, size limit and runtime switch");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/runtime`);
   await page.waitForSelector("#imgcard");
   const card = await page.locator("#imgcard").innerText();
   check(card.includes("ghcr.io/darktama/*") && card.includes("ghcr.io/decolua/9router"), `allowlist: ${card}`);

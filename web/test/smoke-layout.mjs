@@ -55,7 +55,8 @@ try {
   const routes = [
     "/apps",
     ...["", "/env", "/domains", "/deployments", "/logs", "/monitor", "/advanced"].map((t) => `/apps/${appId}${t}`),
-    "/deploy", "/databases", "/activity", "/users", "/server",
+    "/deploy", "/databases", "/activity", "/users", "/server", "/server/network", "/server/runtime",
+    "/server/database", "/server/migration", "/server/limits", "/server/integrations",
   ];
 
   for (const theme of THEMES) {
@@ -63,6 +64,7 @@ try {
       const ctx = await browser.newContext({ viewport: { width, height: width < 700 ? 780 : 900 }, colorScheme: theme });
       const page = await ctx.newPage();
       const problems = watch(page, srv.url);
+      problems.allow("GET", "/api/server/postgres-copy", 404); // this fake instance has no Docker copy runner
       const where = (r) => `${r} @${width} ${theme}`;
       await login(page, srv.url, "admin", srv.adminPassword);
       check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `theme should follow prefers-color-scheme (${theme})`);
@@ -99,7 +101,7 @@ try {
         if (r.endsWith("/env")) await page.waitForSelector("#envlist .envrow");
         if (r.endsWith("/databases")) await page.waitForSelector(".dbcard");
         if (r.endsWith("/users")) await page.waitForSelector("#userrows tr");
-        if (r.endsWith("/server")) await page.waitForSelector("#hostrows tr");
+        if (r.endsWith("/server/network")) await page.waitForSelector("#hostrows tr");
         if (r.endsWith("/domains")) await page.waitForSelector("table.t tbody tr");
         await measure(where(r));
         if (r.endsWith("/env")) {

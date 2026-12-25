@@ -59,17 +59,23 @@ func dbError(w http.ResponseWriter, r *http.Request, err error) {
 
 func (s *server) listDatabases(w http.ResponseWriter, r *http.Request) {
 	u := auth.FromContext(r.Context())
+	settings, err := s.store.Settings(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	list, err := s.dbs.List(r.Context(), u)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Databases []dbs.DBView `json:"databases"`
-		Used      int          `json:"used"`
-		Limit     int          `json:"limit"`
-		PGDown    bool         `json:"pg_down"`
-	}{list, len(list), u.Quota.Databases, s.dbs.PGDown(r.Context())})
+		Databases      []dbs.DBView `json:"databases"`
+		Used           int          `json:"used"`
+		Limit          int          `json:"limit"`
+		PGDown         bool         `json:"pg_down"`
+		CreateDisabled bool         `json:"create_disabled"`
+	}{list, len(list), u.Quota.Databases, s.dbs.PGDown(r.Context()), settings.PostgreSQLCreateDisabled})
 }
 
 func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {

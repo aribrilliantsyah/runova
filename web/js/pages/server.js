@@ -6,10 +6,14 @@ import { hostingCard } from "/assets/js/components/hostingcard.js";
 import { postgresCopy } from "/assets/js/components/pgcopy.js";
 import { telegramCard } from "/assets/js/pages/telegram.js";
 import { quotaForm } from "/assets/js/components/quotaform.js";
-import { RUNTIMES } from "/assets/js/kinds.js";
+import { kindLogo, pgLogo, RUNTIMES } from "/assets/js/kinds.js";
 import { toast } from "/assets/js/toast.js";
 
 const POLL_MS = 15000;
+const SECTIONS = [
+  ["", "Ringkasan"], ["runtime", "Katalog runtime"], ["database", "Database"],
+  ["migration", "Migrasi"], ["network", "Jaringan"], ["limits", "Kuota"], ["integrations", "Integrasi"],
+];
 
 /** stat(...) → one tile; note, when given, is a warning under the bar. */
 function stat(ic, label, value, of, percent, { note, title, id } = {}) {
@@ -37,17 +41,20 @@ function service(ic, name, ok, detail, errText) {
   );
 }
 
-export async function renderServer(root) {
+export async function renderServer(root, { section = "" } = {}) {
+  if (!SECTIONS.some(([key]) => key === section)) section = "";
   let st = null;
   let upd = null;
   let dbx = null;
-  let settings = await api.get("/api/settings");
+  let settings;
   const hosting = hostingCard();
   const pgCopy = postgresCopy();
   const telegram = telegramCard();
   const view = h("div", { class: "pb srv" });
-  const sub = h("p", {}, "Memuat…");
-  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Server"), sub)), view));
+  const sub = h("p", {});
+  const nav = h("nav", { class: "section-nav", "aria-label": "Setelan server" }, SECTIONS.map(([key, label]) =>
+    h("a", { href: "#/server" + (key ? "/" + key : ""), "aria-current": key === section ? "page" : null }, label)));
+  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Server"), sub)), nav, view));
 
   const MB = 1048576;
   const size = (mb) => fmtSize(mb * MB);
@@ -200,12 +207,15 @@ export async function renderServer(root) {
           const on = sw.getAttribute("aria-checked") !== "true";
           act(sw, () => save(null, { runtimes: { ...settings.runtimes, [r.id]: on } }, `${r.label} ${on ? "diizinkan" : "dimatikan"}`));
         });
-        return h("div", { class: "rtitem" }, h("span", { class: "rtlogo" }, icon(r.kind === "jar" ? "coffee" : r.kind === "image" ? "container" : "binary")), h("div", {}, h("b", {}, r.label), h("small", {}, r.image)), sw);
+        return h("div", { class: "rtitem" }, h("span", { class: "rtlogo" }, kindLogo(r.kind)), h("div", {}, h("b", {}, r.label), h("small", {}, r.image)), sw);
       }),
     );
 
     const upload = h("input", { class: "f", type: "number", min: "1", "aria-label": "Batas unggahan (MB)", value: String(settings.upload_limit_mb) });
     const pending = h("input", { class: "f", type: "number", min: "1", max: "50", "aria-label": "Unggahan tertunda per pengguna", value: String(settings.max_pending_uploads) });
+    const saveUpload = h("button", { class: "btn dark", type: "button", onclick: () => save(saveUpload, {
+      upload_limit_mb: Number(upload.value), max_pending_uploads: Number(pending.value),
+    }, "Batas unggahan disimpan") }, "Simpan batas unggahan");
     const portMin = h("input", { class: "f", type: "number", "aria-label": "Port awal", value: String(settings.port_min) });
     const portMax = h("input", { class: "f", type: "number", "aria-label": "Port akhir", value: String(settings.port_max) });
     const publicIP = h("input", { class: "f mono", "aria-label": "IP publik server", placeholder: "203.0.113.15", value: settings.public_ip, spellcheck: "false" });
@@ -218,8 +228,6 @@ export async function renderServer(root) {
     const saveServer = h("button", { class: "btn dark", type: "button" }, "Simpan setelan");
     saveServer.addEventListener("click", () =>
       save(saveServer, {
-        upload_limit_mb: Number(upload.value),
-        max_pending_uploads: Number(pending.value),
         port_min: Number(portMin.value),
         port_max: Number(portMax.value),
         public_ip: publicIP.value.trim(),
@@ -234,23 +242,18 @@ export async function renderServer(root) {
     const card = (title, desc, body, foot, attrs) =>
       h("section", { class: "card", ...attrs }, h("header", {}, h("div", {}, h("h3", {}, title), h("p", {}, desc))), h("div", { class: "bd" }, body), foot ? h("footer", {}, foot) : null);
 
-    return [
-      h(
-        "div",
-        { class: "setgrid" },
-        h(
-          "div",
-          { class: "stack" },
-          versionCard(),
-          card("Bawaan untuk pengguna baru", "Bisa diubah per pengguna lewat tombol Kuota.", q.node, saveQuota),
-        ),
+    return {
+      limits: [
+        card("Bawaan untuk pengguna baru", "Bisa diubah per pengguna lewat tombol Kuota.", q.node, saveQuota),
+        card("Unggahan", "", h("div", { class: "two" }, field("Batas ukuran unggahan (MB)", upload), field("Unggahan tertunda per pengguna", pending)), saveUpload),
+      ],
+      network: [
         card(
           "Jaringan dan alamat",
           "Satu kali diatur, berlaku untuk seluruh server.",
           h(
             "div",
             { class: "cfgform" },
-            h("div", { class: "two" }, field("Batas ukuran unggahan (MB)", upload), field("Unggahan tertunda per pengguna", pending)),
             h("div", { class: "two" }, field("Rentang port akses IP: awal", portMin), field("akhir", portMax)),
             field("IP publik server", publicIP, ipHint()),
             h("div", { class: "two" }, field("Domain panel", panelDomain, "HTTPS otomatis lewat Caddy. Mengisi domain dan port sekaligus tidak disarankan."), field("Port panel (HTTPS di IP:port)", panelPort)),
@@ -259,11 +262,27 @@ export async function renderServer(root) {
           ),
           saveServer,
         ),
-      ),
-      card("Yang boleh dijalankan", "Matikan untuk melarang deploy baru dengan runtime itu. Image Docker mati sampai dinyalakan di sini.", runtimes, null, { class: "card rtcard" }),
-      imageCard(),
-      dbxCard(),
-    ];
+        hosting.node,
+      ],
+      runtime: [card("Katalog runtime", "Pilih runtime yang boleh dipakai untuk deploy baru.", runtimes, null, { class: "card rtcard" }), imageCard()],
+    };
+  }
+
+  function databaseCatalog() {
+    const enabled = !settings.postgresql_create_disabled;
+    const toggle = h("button", { class: "sw", type: "button", role: "switch",
+      "aria-checked": String(enabled), "aria-label": "Izinkan database PostgreSQL baru",
+      onclick: () => save(toggle, { postgresql_create_disabled: enabled }, enabled ? "Pembuatan PostgreSQL dinonaktifkan" : "Pembuatan PostgreSQL diizinkan"),
+    });
+    const item = (mark, title, detail, action) => h("div", { class: "rtitem" },
+      h("span", { class: "rtlogo" }, mark), h("div", {}, h("b", {}, title), h("small", {}, detail)), action);
+    return h("section", { class: "card rtcard" },
+      h("header", {}, h("div", {}, h("h3", {}, "Katalog database"), h("p", {}, "Izin pembuatan berlaku untuk database baru."))),
+      h("div", { class: "bd rt" },
+        item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
+        item(pgLogo(), "PostgreSQL Docker", "postgres:18-bookworm", h("a", { class: "btn sm", href: "#/server/migration" }, "Salin database")),
+        item(icon("database"), "MariaDB", "Provisioning belum tersedia", null),
+        item(icon("database"), "MySQL", "Provisioning belum tersedia", null)));
   }
 
   // Fails while Docker is down, which this page has to show.
@@ -362,21 +381,25 @@ export async function renderServer(root) {
 
   function paint() {
     if (!st) return;
-    fill(view, ...paintStatus(), pgCopy.node, hosting.node, ...settingsCards(), telegram.node);
+    const content = section === "" ? [...paintStatus(), versionCard()]
+      : section === "database" ? [databaseCatalog(), dbxCard()]
+      : section === "migration" ? [pgCopy.node]
+      : section === "integrations" ? [telegram.node]
+      : settingsCards()[section];
+    fill(view, content);
   }
 
   async function refreshStatus() {
-    [st] = await Promise.all([api.get("/api/server"), hosting.reload(), telegram.reload(), loadUpdate(), loadDBX()]);
+    [st] = await Promise.all([
+      api.get("/api/server"),
+      section === "network" || section === "database" ? hosting.reload() : null,
+      section === "integrations" ? telegram.reload() : null,
+      section === "" ? loadUpdate() : null,
+      section === "database" ? loadDBX() : null,
+    ]);
     sub.textContent = `${st.host.hostname} · ${st.host.os} · ${st.host.arch}`;
     const focus = document.activeElement;
-    if (view.contains(focus) && focus.matches("input,textarea,select")) {
-      // do not repaint under the cursor; only the status tiles change
-      const old = view.querySelector(".stats");
-      const [stats, services] = paintStatus();
-      old.replaceWith(stats);
-      view.querySelector(".g3").replaceWith(services);
-      return;
-    }
+    if (view.contains(focus) && focus.matches("input,textarea,select")) return;
     paint();
   }
 
@@ -385,12 +408,21 @@ export async function renderServer(root) {
     settings = await api.get("/api/settings");
     await refreshStatus();
   };
+  view.append(h("p", { class: "loading", role: "status" }, "Memuat setelan…"));
+  try {
+    settings = await api.get("/api/settings");
+    if (!view.isConnected) return;
+    await refreshStatus();
+  } catch (e) {
+    fill(view, h("p", { class: "err", role: "alert" }, e.message));
+    return;
+  }
+  if (!view.isConnected) return;
   addEventListener("runova:settings", onSettings);
-  await refreshStatus();
-  void pgCopy.reload();
-  const stop = poll(refreshStatus, POLL_MS);
+  if (section === "migration") void pgCopy.reload();
+  const stop = section === "" || section === "database" ? poll(refreshStatus, POLL_MS) : null;
   return () => {
-    stop();
+    stop?.();
     pgCopy.destroy();
     removeEventListener("runova:settings", onSettings);
   };

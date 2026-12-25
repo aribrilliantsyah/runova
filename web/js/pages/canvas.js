@@ -145,8 +145,8 @@ export async function renderCanvas(page, id) {
       const apps = a.apps.filter(app => (app.project_id ?? null) === projectID);
       const linked = new Set(apps.map(app => app.database_id));
       const databases = d.databases.filter(db => (db.project_id ?? null) === projectID || linked.has(db.id));
-      addDB.disabled = d.pg_down || d.used >= d.limit;
-      addDB.title = d.pg_down ? "PostgreSQL tidak tersedia" : d.used >= d.limit ? "Kuota database habis" : "";
+      addDB.disabled = d.create_disabled || d.pg_down || d.used >= d.limit;
+      addDB.title = d.create_disabled ? "Pembuatan database dinonaktifkan admin" : d.pg_down ? "PostgreSQL tidak tersedia" : d.used >= d.limit ? "Kuota database habis" : "";
       if (info.dbx_enabled && databases.length && !d.pg_down) {
         actions.prepend(h("a", { class: "btn", href: "#/dbx", target: "_blank", rel: "noopener", title: "Buka semua database milikmu di DBX" }, "Buka DBX", icon("external-link")));
       }

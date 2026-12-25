@@ -26,7 +26,7 @@ try {
   check((await page.locator("#dbxOpen").count()) === 0, "no DBX button while it is off");
 
   step("turn it on without a hosting domain: warned, then ready");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/database`);
   await page.waitForSelector("#dbxcard #dbx-risk");
   check(await page.locator("#dbx-domain").isDisabled(), "no address to fill in without a hosting domain");
   await page.click("#dbx-sw");
@@ -45,7 +45,7 @@ try {
 
   step("with a hosting domain DBX moves to its own address");
   check((await call("POST", "/api/hosting-domains", { name: "porto.example.id", reserved: "" })).status < 300, "register hosting domain");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/database`);
   await page.waitForFunction(() => document.querySelector("#dbx-domain")?.value === "dbx.porto.example.id");
   await page.fill("#dbx-domain", "dbx.lain.id");
   await page.click("#dbxcard footer button");
@@ -61,18 +61,18 @@ try {
 
   step("narrow screens do not scroll sideways; Aktivitas names it");
   await page.setViewportSize({ width: 360, height: 800 });
-  for (const p of ["databases", "server"]) {
+  for (const p of ["databases", "server/database"]) {
     await page.goto(`${srv.url}/#/${p}`);
-    await page.waitForSelector(p === "server" ? "#dbxcard" : "#dbxOpen");
+    await page.waitForSelector(p === "server/database" ? "#dbxcard" : "#dbxOpen");
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(over <= 0, `${p} scrolls sideways by ${over}px`);
-    await shot(`${p}-360`);
+    await shot(`${p.replace("/", "-")}-360`);
   }
   await page.goto(`${srv.url}/#/activity`);
   await page.waitForSelector("text=Database dibuka di DBX");
 
   step("turned off: the button is gone");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/database`);
   await page.click("#dbx-sw");
   await page.waitForSelector(".toast:has-text('DBX dimatikan')");
   await page.goto(`${srv.url}/#/databases`);

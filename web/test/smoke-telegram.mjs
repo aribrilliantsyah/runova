@@ -41,7 +41,7 @@ try {
   await page.waitForSelector("#tg:has-text('belum dipasang')");
 
   step("admin sets the bot; a wrong token is refused and the right one is not shown again");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/integrations`);
   await page.fill("#tg-token", "4242:tokenyangsalahtapibentuknyabenar");
   await page.click("#tg-save");
   await page.waitForSelector(".toast:has-text('Token ditolak')");
@@ -77,7 +77,7 @@ try {
   await page.goto(`${srv.url}/#/telegram`);
   await page.click("#tg-off");
   await page.waitForSelector("#tg:has-text('Belum terhubung')");
-  await page.goto(`${srv.url}/#/server`);
+  await page.goto(`${srv.url}/#/server/integrations`);
   await page.click("#tg-remove");
   await page.click(".dlg button[type=submit]");
   await page.waitForSelector("#tgcard label:has-text('Token bot')");

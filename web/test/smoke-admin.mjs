@@ -128,6 +128,7 @@ for (const p of ["/api/apps", "/api/databases", "/api/info", "/api/notifications
   await admin.goto(`${srv.url}/#/server`);
   await admin.waitForSelector(".g3 .svc");
   check((await admin.locator(".g3 .chip.ok").count()) === 3, "Docker, Caddy and PostgreSQL should all be active (fake backends)");
+  await admin.getByRole("link", { name: "Katalog runtime" }).click();
   await admin.click("#rtlist .rtitem:has-text('Java 8') button.sw");
   await admin.waitForSelector("#rtlist .rtitem:has-text('Java 8') button.sw[aria-checked=false]");
   const settings = await (await fetch(`${srv.url}/api/settings`, { headers: { cookie: (await ctxA.cookies()).map((c) => `${c.name}=${c.value}`).join("; ") } })).json();

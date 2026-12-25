@@ -4,6 +4,16 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.6.0] - 2026-12-25
+
+### Ditambahkan
+- **Server → Migrasi** menampilkan database PostgreSQL yang terdaftar di Runova, dengan pencarian nama atau pemilik dan pagination. Admin bisa memilih satu baris atau mengantrekan hingga 25 database untuk disalin ke Docker. Salinan dibuat berurutan, sementara koneksi produksi tetap memakai database sumber.
+- **Server → Database** memberi admin kontrol pembuatan database PostgreSQL baru pada host. Database yang sudah ada tetap bisa diakses. PostgreSQL Docker tersedia sebagai tujuan penyalinan.
+
+### Diubah
+- Setelan Server dibagi menjadi tab Ringkasan, Katalog runtime, Database, Migrasi, Jaringan, Kuota, dan Integrasi. Katalog runtime menampilkan logo Java, versi, dan image.
+- Proyek dikelompokkan di **Aplikasi**. Halaman deploy memiliki pemilih proyek, pilihan sumber, dan penanda langkah.
+
 ## [0.5.0] - 2026-12-25
 
 ### Ditambahkan
@@ -224,6 +234,7 @@ Rilis pertama.
 - Pengguna dengan kuota (aplikasi, memori, CPU, database), batas login, log aktivitas, notifikasi.
 - Migrasi database berversi dengan cadangan otomatis.
 
+[0.6.0]: https://github.com/aribrilliantsyah/runova/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15

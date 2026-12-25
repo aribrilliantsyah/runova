@@ -163,3 +163,32 @@ func (s *Store) SetPGPassword(ctx context.Context, userID int64, sealed string) 
 	}
 	return nil
 }
+
+type DatabaseRow struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+}
+
+func (s *Store) DatabasePage(ctx context.Context, search string, offset, limit int) ([]DatabaseRow, int, error) {
+	const filtered = ` FROM databases d JOIN users u ON u.id=d.user_id
+	    WHERE instr(lower(d.name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0`
+	var total int
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*)"+filtered, search, search).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT d.id,d.name,u.username"+filtered+" ORDER BY d.name,d.id LIMIT ? OFFSET ?", search, search, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []DatabaseRow{}
+	for rows.Next() {
+		var d DatabaseRow
+		if err := rows.Scan(&d.ID, &d.Name, &d.Owner); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, d)
+	}
+	return out, total, rows.Err()
+}

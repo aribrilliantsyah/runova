@@ -54,12 +54,12 @@ try {
   await page.locator('.canvas-node[href="#/databases?id=' + id + '"]').click();
   await page.waitForSelector("#dbNewBtn");
   await page.locator("#connCard").getByText(name, { exact: true }).first().waitFor();
-  await page.goto(srv.url + "/#/server");
+  await page.goto(srv.url + "/#/server/database");
   await page.click("#dbx-sw");
   await page.waitForSelector("#dbxcard .chip:has-text('Siap')");
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.click(".bn-more");
-  await page.getByRole("button", { name: "Proyek", exact: true }).click();
+  await page.getByRole("navigation", { name: "Navigasi bawah" }).getByRole("link", { name: "Aplikasi" }).click();
+  await page.getByRole("link", { name: "Proyek", exact: true }).click();
   await page.getByRole("link", { name: "Billing", exact: true }).click();
   await page.getByTitle(name, { exact: true }).waitFor();
   check(await page.evaluate(() => {
@@ -72,7 +72,7 @@ try {
   await dbx.close();
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  const projects = page.locator('.side a[href="#/projects"]');
+  const projects = page.locator('.side a[href="#/apps"]');
   const deploy = page.locator('.side a[href="#/deploy"]');
   await deploy.hover();
   const appearance = link => link.evaluate(el => {

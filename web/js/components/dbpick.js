@@ -9,7 +9,7 @@ import { DB_HOST_NOTE } from "/assets/js/components/envform.js";
  * dbEnv is the upload's db_env ([{name, kind, standard}]); auto() is {database, kinds} for envForm.setAuto,
  * or null without a database.
  */
-export function dbPick({ databases, used, limit, username, pgDown, dbEnv, onChange }) {
+export function dbPick({ databases, used, limit, username, pgDown, createDisabled, dbEnv, onChange }) {
   let choice = "none";
   let suffix = "";
   const left = limit - used;
@@ -50,7 +50,7 @@ export function dbPick({ databases, used, limit, username, pgDown, dbEnv, onChan
     const others = d.apps.length ? `Dipakai oleh ${d.apps.join(", ")}` : "Belum dipakai aplikasi";
     opt(d.id, pgLogo(), d.name, others, pgDown);
   }
-  opt("new", icon("plus"), "Buat database baru", pgDown ? "PostgreSQL sedang tidak bisa diakses" : locked ? `Batas ${limit} database tercapai` : `Sisa ${left} dari ${limit}`, locked || pgDown);
+  opt("new", icon("plus"), "Buat database baru", createDisabled ? "Dinonaktifkan oleh admin" : pgDown ? "PostgreSQL sedang tidak bisa diakses" : locked ? `Batas ${limit} database tercapai` : `Sisa ${left} dari ${limit}`, createDisabled || locked || pgDown);
 
   function dbName() {
     if (choice === "none") return "";

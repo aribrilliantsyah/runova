@@ -40,7 +40,7 @@ export async function renderDatabases(root) {
   root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Database"), h("p", {}, "PostgreSQL di server ini. Semua database milikmu memakai satu akun: ", h("span", { class: "mono" }, me.username), ".")), h("div", { class: "acts" }, countChip, dbxLink, newBtn)), body));
 
   const full = () => data.used >= data.limit;
-  const blocked = () => full() || data.pg_down;
+  const blocked = () => full() || data.pg_down || data.create_disabled;
 
   function createDialog() {
     const input = h("input", { class: "f mono", "aria-label": "Nama database", placeholder: "billing", autocomplete: "off", spellcheck: "false" });
@@ -93,8 +93,8 @@ export async function renderDatabases(root) {
   }
 
   function newCard() {
-    const reason = data.pg_down ? "PostgreSQL sedang tidak bisa diakses." : full() ? `${data.used} dari ${data.limit}. Minta admin menaikkan batas, atau hapus database yang tidak dipakai.` : `Sisa ${data.limit - data.used} dari batas ${data.limit} yang diatur admin`;
-    const title = data.pg_down ? "PostgreSQL tidak aktif" : full() ? "Batas database tercapai" : "Buat database";
+    const reason = data.create_disabled ? "Admin menonaktifkan pembuatan database baru." : data.pg_down ? "PostgreSQL sedang tidak bisa diakses." : full() ? `${data.used} dari ${data.limit}. Minta admin menaikkan batas, atau hapus database yang tidak dipakai.` : `Sisa ${data.limit - data.used} dari batas ${data.limit} yang diatur admin`;
+    const title = data.create_disabled ? "Pembuatan database nonaktif" : data.pg_down ? "PostgreSQL tidak aktif" : full() ? "Batas database tercapai" : "Buat database";
     const b = h("button", { class: "dbnew", id: "dbNewCard", type: "button", "aria-disabled": blocked() ? "true" : null }, icon(blocked() ? "lock" : "plus"), h("b", {}, title), h("span", {}, reason));
     b.addEventListener("click", () => !blocked() && createDialog());
     return b;
@@ -236,7 +236,7 @@ export async function renderDatabases(root) {
   function render() {
     countChip.textContent = `${data.used} dari ${data.limit} database`;
     newBtn.disabled = blocked();
-    newBtn.title = full() ? "Batas database tercapai" : data.pg_down ? "PostgreSQL tidak bisa diakses" : "";
+    newBtn.title = data.create_disabled ? "Pembuatan database dinonaktifkan admin" : full() ? "Batas database tercapai" : data.pg_down ? "PostgreSQL tidak bisa diakses" : "";
     if (dbxLink) dbxLink.hidden = dbxNote.hidden = !data.databases.length || data.pg_down;
     if (top.parentNode !== body) fill(body, top, workSlot, bottom);
     const sel = data.databases.find((d) => d.id === selected);

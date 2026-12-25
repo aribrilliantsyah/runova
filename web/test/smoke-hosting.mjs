@@ -48,10 +48,10 @@ try {
   await admin.goto(`${srv.url}/#/deploy`);
   await admin.setInputFiles("#upload-file", bin);
   await admin.waitForSelector(".fileok");
-  await admin.waitForSelector(".addr .anone a[href='#/server']");
+  await admin.waitForSelector(".addr .anone a[href='#/server/network']");
 
   step("admin registers apps.contoh.id from the Server page; the DNS hint names *.apps");
-  await admin.goto(`${srv.url}/#/server`);
+  await admin.goto(`${srv.url}/#/server/network`);
   await admin.waitForSelector("#hostingcard");
   await admin.fill("#hostname", "*.Apps.Contoh.ID");
   await admin.waitForSelector("#hostdns");
@@ -104,7 +104,7 @@ try {
 
   step("disabling the domain: the app's tab says so and budi is notified");
   await admin.goto(`${srv.url}/#/apps`);
-  await admin.goto(`${srv.url}/#/server`);
+  await admin.goto(`${srv.url}/#/server/network`);
   await admin.waitForSelector("#hostrows tr[data-hosting='apps.contoh.id']");
   await admin.click("#hostrows tr[data-hosting='apps.contoh.id'] button.sw");
   await admin.waitForSelector(".dlg:has-text('1 subdomain berhenti dilayani')");
@@ -126,7 +126,7 @@ try {
     const page = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage();
     problems.push(watch(page, srv.url));
     await login(page, srv.url, "admin", srv.adminPassword);
-    await page.goto(`${srv.url}/#/server`);
+    await page.goto(`${srv.url}/#/server/network`);
     await page.waitForSelector("#hostrows tr");
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 0) failures.push(`${width}px: Server overflows by ${over}px`);

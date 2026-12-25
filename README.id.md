@@ -136,7 +136,9 @@ Membuka firewall di penyedia cloud, mengatur DNS, menaruh Runova di belakang ngi
 
 ## Siapkan salinan PostgreSQL di Docker
 
-Dari **Server → Migrasi ke Docker**, pilih database yang dikelola Runova. Runova membuat salinan ke volume terpisah di PostgreSQL 18 Docker. Setelah selesai, nama container dan volume ditampilkan. Container berhenti setelah verifikasi untuk menghemat RAM. Operator dapat menyalakannya kembali dengan `docker start NAMA_CONTAINER` dan memeriksanya dengan `docker exec -it NAMA_CONTAINER psql -U runova_copy -d NAMA_DATABASE`.
+Dari **Server → Migrasi**, cari berdasarkan database atau pemilik, lalu klik **Migrasi** pada satu baris atau **Migrasi terpilih** untuk sampai 25 database. Runova menyalin antrean satu per satu ke volume terpisah di PostgreSQL 18 Docker. Setelah verifikasi, container dihentikan dan nama container serta volume ditampilkan. Operator dapat menyalakannya kembali dengan `docker start NAMA_CONTAINER` dan memeriksanya dengan `docker exec -it NAMA_CONTAINER psql -U runova_copy -d NAMA_DATABASE`.
+
+Gunakan **Server → Database** untuk memberi atau mencabut izin pembuatan PostgreSQL baru. Database yang sudah ada tetap dapat dikelola. Gunakan **Server → Katalog runtime** untuk mengatur versi Java, binary Linux, dan deploy Docker image. Daftar proyek bisa dibuka melalui **Aplikasi → Proyek**.
 
 Salinan mengambil snapshot per database. Role dan grant cluster, perubahan sesudah snapshot dimulai, serta konfigurasi Runova tidak ikut disalin. Database sumber tetap melayani aplikasi. Pengalihan koneksi produksi memerlukan jadwal terpisah.
 

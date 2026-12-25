@@ -103,7 +103,7 @@ export function addressControl({ data, isAdmin, publicIP, onChange = () => {} })
     label.hidden = true;
     none.replaceChildren(
       ...(isAdmin
-        ? ["Belum ada domain hosting. ", h("a", { href: "#/server" }, "Daftarkan di halaman Server"), " atau pakai domain sendiri."]
+        ? ["Belum ada domain hosting. ", h("a", { href: "#/server/network" }, "Daftarkan di halaman Server"), " atau pakai domain sendiri."]
         : ["Belum ada domain hosting; hubungi admin."]),
     );
   }

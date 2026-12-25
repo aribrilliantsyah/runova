@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -19,6 +20,16 @@ func TestPostgresCopyAdminAndSingleJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	second, err := e.store.CreateDatabase(t.Context(), store.Database{UserID: u.ID, Name: "owner_second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 25 {
+		if _, err := e.store.CreateDatabase(t.Context(), store.Database{UserID: u.ID, Name: fmt.Sprintf("owner_extra_%02d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var copied []int64
 	wait := make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -26,9 +37,7 @@ func TestPostgresCopyAdminAndSingleJob(t *testing.T) {
 	e.srv.Close()
 	e.srv = httptest.NewServer(api.New(api.Config{Store: e.store, Now: e.clock.Now, Context: ctx, Deploys: &jobs,
 		CopyDBToDocker: func(ctx context.Context, selected store.Database) (string, error) {
-			if selected.ID != db.ID {
-				t.Error("wrong source database")
-			}
+			copied = append(copied, selected.ID)
 			select {
 			case <-wait:
 				return "test-copy", nil
@@ -45,7 +54,21 @@ func TestPostgresCopyAdminAndSingleJob(t *testing.T) {
 	if r := owner.do("POST", path, data); r.status != 403 {
 		t.Fatalf("non-admin copy status = %d", r.status)
 	}
-	if r := admin.do("POST", path, data); r.status != 202 {
+	page := admin.do("GET", path+"?q=OWNER&offset=25&limit=25", nil)
+	var list struct {
+		Databases []store.DatabaseRow
+		Total     int
+	}
+	page.into(t, &list)
+	if page.status != 200 || list.Total != 27 || len(list.Databases) != 2 || list.Databases[0].Owner != "owner" {
+		t.Fatalf("search page: %d %s", page.status, page.body)
+	}
+	filtered := admin.do("GET", path+"?q=second", nil)
+	filtered.into(t, &list)
+	if list.Total != 1 || len(list.Databases) != 1 || list.Databases[0].ID != second.ID {
+		t.Fatalf("database name search: %s", filtered.body)
+	}
+	if r := admin.do("POST", path, map[string][]int64{"database_ids": {db.ID, second.ID}}); r.status != 202 {
 		t.Fatalf("accepted copy status = %d", r.status)
 	}
 	if r := admin.do("POST", path, data); r.status != 409 {
@@ -58,6 +81,9 @@ func TestPostgresCopyAdminAndSingleJob(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("copy did not finish")
+	}
+	if len(copied) != 2 || copied[0] != db.ID || copied[1] != second.ID {
+		t.Fatalf("migration order: %v", copied)
 	}
 	r := admin.do("GET", path, nil)
 	if r.status != 200 || !strings.Contains(string(r.body), "test-copy") {

@@ -56,6 +56,8 @@ type Settings struct {
 	// address. A disabled DBX has no domain.
 	DBXEnabled bool   `json:"dbx_enabled"`
 	DBXDomain  string `json:"dbx_domain"`
+	// PostgreSQLCreateDisabled blocks new databases while preserving access to existing ones.
+	PostgreSQLCreateDisabled bool `json:"postgresql_create_disabled"`
 }
 
 func defaultSettings() Settings {

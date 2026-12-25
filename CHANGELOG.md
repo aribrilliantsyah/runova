@@ -4,6 +4,16 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.6.0] - 2026-12-25
+
+### Added
+- **Server → Migrasi** lists registered PostgreSQL databases with search by database name or owner and pagination. Copy one row or queue up to 25 selected databases to Docker. Copies run sequentially and leave production connections on the source.
+- **Server → Database** lets admins allow or block creation of new managed host PostgreSQL databases. Existing databases remain accessible. PostgreSQL Docker is available as a copy target.
+
+### Changed
+- Server settings are organized into tabs for overview, runtime catalog, database, migration, networking, quotas and integrations. The runtime catalog shows the Java logo, version and image.
+- Projects are grouped under **Aplikasi**. The deploy page has a project selector, source choices and a step indicator.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
@@ -224,6 +234,7 @@ First release.
 - Users with quotas (apps, memory, CPU, databases), login limit, activity log, notifications.
 - Versioned database migrations with automatic backups.
 
+[0.6.0]: https://github.com/aribrilliantsyah/runova/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0
 [0.3.15]: https://github.com/aribrilliantsyah/runova/compare/v0.3.14...v0.3.15
