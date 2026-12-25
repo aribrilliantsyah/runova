@@ -208,13 +208,12 @@ func TestCreateAppFlow(t *testing.T) {
 		t.Fatalf("activity = %v", acts)
 	}
 
-	for _, action := range []string{"stop", "start", "restart"} {
-		if r := c.do("POST", appPath(id, "/"+action), nil); r.status != 202 {
-			t.Fatalf("%s = %d %s", action, r.status, r.body)
+	for _, step := range []struct{ action, status string }{{"stop", "stopped"}, {"start", "running"}, {"restart", "running"}} {
+		if r := c.do("POST", appPath(id, "/"+step.action), nil); r.status != 202 {
+			t.Fatalf("%s = %d %s", step.action, r.status, r.body)
 		}
+		c.waitStatus(id, step.status)
 	}
-	// Restart answers at once; the app is "starting" until its port opens.
-	c.waitStatus(id, "running")
 	if r := c.do("POST", appPath(id, "/deploy"), nil); r.status != 202 {
 		t.Fatalf("deploy = %d %s", r.status, r.body)
 	}

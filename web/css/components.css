@@ -681,10 +681,7 @@ pre.log .empty-log{white-space:normal;font-family:var(--sans)}
 .dpage{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:22px 26px 32px;align-items:start;max-width:1180px;width:100%;margin:0 auto}
 .dpage.has{grid-template-columns:minmax(0,1fr) 300px}
 .dcol{display:grid;gap:14px;min-width:0}
-.dintro h1{margin:0;font-size:18px;font-weight:600;letter-spacing:-.015em}
-.dintro p{margin:4px 0 0;color:var(--muted);max-width:62ch}
 .dpage:not(.has) .dcol{align-content:start;max-width:760px;width:100%;margin:0}
-.dpage:not(.has) .drop{padding:44px 24px}
 .dupload .fileok{margin-top:0}
 .dreview{display:grid;gap:14px}
 .dsec{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:16px 18px}
@@ -998,30 +995,9 @@ table.uapps .u-open{width:1%}
 .imgallow li{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:var(--raised);font-size:12.5px}
 
 /* Workspace topology. Only the diagram scrolls on narrow screens. */
-.canvas-page .ph,.canvas-page .acts{flex-wrap:wrap}
-.canvas-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.canvas-tools>span{margin-right:auto;color:var(--muted)}
-.canvas-tools select.f{width:auto;height:28px}
-.canvas-viewport{height:clamp(320px,65vh,800px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--r-lg);background:radial-gradient(var(--line-2) 1px,transparent 1px) 0 0/16px 16px var(--raised)}
-.canvas-stage{position:relative}
-.canvas-stage>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--accent);stroke-width:2}
-.canvas-node{position:absolute;left:0;top:0;width:216px;height:90px;display:grid;align-content:center;gap:3px;padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow);text-decoration:none;touch-action:none;user-select:none}
-.canvas-node:hover,.canvas-node:focus-visible{border-color:var(--accent);z-index:1}
-.canvas-node small{display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:600}
-.canvas-node strong{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.canvas-node .sub{font-size:12px;color:var(--muted)}
 
-.project-list{display:grid;max-width:740px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.project-link{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 14px;text-decoration:none}
-.project-link+.project-link{border-top:1px solid var(--line)}
-.project-link:hover{background:var(--hover)}
-.project-link:focus-visible{outline-offset:-3px}
-.project-link strong{overflow-wrap:anywhere}
-.project-link .lucide:last-child{margin-left:auto;color:var(--muted)}
 .deploy-steps{display:flex;flex-wrap:wrap;gap:6px 18px;padding:0;margin:0 0 12px;list-style:none;color:var(--muted)}
 .deploy-steps [aria-current=step]{font-weight:650;color:var(--text)}
-.project-crumb{overflow-wrap:anywhere}
-@media (max-width:760px){.canvas-page .acts .btn,.ph .acts #new-project{height:auto;min-height:44px}}
 
 .section-nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .section-nav a{display:inline-flex;align-items:center;min-height:34px;padding:4px 12px;border-radius:17px;color:var(--muted);text-decoration:none}
@@ -1030,16 +1006,31 @@ table.uapps .u-open{width:1%}
 .rtlogo img{width:20px;height:20px;object-fit:contain}
 .pg-copy-target,.migration-selection li{overflow-wrap:anywhere}
 .migration-selection{max-height:12rem;overflow:auto;margin:0;padding-left:20px}
-.deploy-destination .fld{margin:0}
-.deploy-destination select{max-width:360px}
-.deploy-project-link{width:max-content;font-size:12px}
-.dupload h2{margin:0 0 8px;font-size:14px}
 .deploy-source{display:flex;align-items:center;gap:10px;text-align:left;min-height:60px;padding:10px 12px}
 .deploy-source small{display:block;margin-top:2px}
-.deploy-source-body>p{margin:0 0 8px;color:var(--muted)}
 @media (max-width:760px){
   .section-nav{padding-inline:10px}
   .section-nav a{min-height:44px}
   .deploy-source{height:auto}
   .migration-list .btn{height:auto;min-height:44px}
 }
+
+.deploy-steps li{display:flex;align-items:center;gap:7px}
+.deploy-steps li>span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--hover);font-size:12px}
+.deploy-steps li[aria-current=step]>span{background:var(--text);color:var(--panel)}
+.drop.compact{display:flex;align-items:center;gap:12px;padding:12px;text-align:left;border:1px dashed var(--line-2);border-radius:var(--r)}
+.drop.compact .ic{margin:0;flex:none}
+.drop.compact .btn{margin-left:auto}
+.upload-description{min-width:0}
+.upload-description small{display:block}
+@media (max-width:520px){
+  .drop.compact{flex-wrap:wrap}
+  .drop.compact .upload-description{flex:1 1 150px}
+  .drop.compact .btn{min-height:44px}
+}
+
+.rtcard .engine-catalog{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+.engine-catalog .rtitem{padding:12px}
+.engine-catalog .rtlogo{flex:none}
+.engine-catalog .btn,.engine-action{margin-left:auto}
+.engine-action{display:flex;align-items:center}

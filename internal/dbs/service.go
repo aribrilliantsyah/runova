@@ -66,8 +66,9 @@ const (
 // Service is the database domain logic. Store, PG, Users, Box and BackupDir are
 // required; the rest have working defaults.
 type Service struct {
-	Store *store.Store
-	PG    pg.Admin
+	Engines *Engines
+	Store   *store.Store
+	PG      pg.Admin
 	// Users runs the panel's table browser and query editor with the user's own role.
 	Users     pg.Users
 	Box       *secret.Box
@@ -251,6 +252,13 @@ func (s *Service) Create(ctx context.Context, u store.User, suffix string) (stor
 }
 
 func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix string, projectID *int64) (store.Database, error) {
+	return s.CreateWithEngine(ctx, u, suffix, projectID, HostEngine)
+}
+
+func (s *Service) CreateWithEngine(ctx context.Context, u store.User, suffix string, projectID *int64, engine string) (store.Database, error) {
+	if engine == "" {
+		engine = HostEngine
+	}
 	name, err := pg.DBName(u.Username, suffix)
 	if err != nil {
 		return store.Database{}, invalid("%v", err)
@@ -261,7 +269,7 @@ func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix stri
 	if err != nil {
 		return store.Database{}, err
 	}
-	if settings.PostgreSQLCreateDisabled {
+	if engine == HostEngine && settings.PostgreSQLCreateDisabled {
 		return store.Database{}, invalid("Admin menonaktifkan pembuatan database PostgreSQL baru")
 	}
 	existing, err := s.Store.DatabasesByUser(ctx, u.ID)
@@ -275,6 +283,9 @@ func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix stri
 		if d.Name == name {
 			return store.Database{}, &userError{store.ErrConflict, "Nama database sudah dipakai"}
 		}
+	}
+	if engine != HostEngine {
+		return s.createDockerDatabase(ctx, store.Database{UserID: u.ID, Name: name, ProjectID: projectID, CreatedAt: s.now().UnixMilli(), Engine: engine}, settings.DockerDatabases[engine])
 	}
 
 	unlock := s.lockRole(u.Username)
@@ -305,6 +316,7 @@ func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix stri
 
 // DBView is a database as the owner sees it.
 type DBView struct {
+	Engine      string   `json:"engine"`
 	ProjectID   *int64   `json:"project_id"`
 	ID          int64    `json:"id"`
 	Name        string   `json:"name"`
@@ -339,7 +351,7 @@ func (s *Service) List(ctx context.Context, u store.User) ([]DBView, error) {
 	}
 	out := make([]DBView, 0, len(dbs))
 	for _, d := range dbs {
-		v := DBView{ID: d.ID, Name: d.Name, Apps: apps[d.ID], CreatedAt: d.CreatedAt, ProjectID: d.ProjectID}
+		v := DBView{ID: d.ID, Name: d.Name, Apps: apps[d.ID], CreatedAt: d.CreatedAt, ProjectID: d.ProjectID, Engine: d.Engine}
 		if v.Apps == nil {
 			v.Apps = []string{}
 		}
@@ -372,9 +384,17 @@ func (s *Service) Delete(ctx context.Context, u store.User, dbID int64, confirm 
 	if err := s.checkUnused(ctx, d); err != nil {
 		return err
 	}
-	unlock := s.lockRole(u.Username)
-	err = s.PG.DropDatabase(ctx, d.Name)
-	unlock()
+	if d.Engine == HostEngine {
+		unlock := s.lockRole(u.Username)
+		err = s.PG.DropDatabase(ctx, d.Name)
+		unlock()
+	} else if s.Engines != nil {
+		if err := s.Engines.changeDatabase(ctx, d, "", false); err != nil {
+			return err
+		}
+	} else {
+		return invalid("Engine Docker tidak tersedia")
+	}
 	if err != nil {
 		return s.pgFail(ctx, "drop database "+d.Name, err)
 	}
@@ -423,6 +443,9 @@ func (s *Service) Connection(ctx context.Context, u store.User, dbID int64, reve
 	if err != nil {
 		return ConnInfo{}, err
 	}
+	if d.Engine != HostEngine {
+		return s.dockerConnection(ctx, d, reveal)
+	}
 	settings, err := s.Store.Settings(ctx)
 	if err != nil {
 		return ConnInfo{}, err
@@ -459,7 +482,12 @@ func (s *Service) Login(ctx context.Context, u store.User) (role, password strin
 		return "", "", nil, err
 	}
 	for _, d := range list {
-		names = append(names, d.Name)
+		if d.Engine == HostEngine {
+			names = append(names, d.Name)
+		}
+	}
+	if len(names) == 0 {
+		return "", "", nil, nil
 	}
 	if password, err = s.rolePassword(ctx, u.ID); err != nil {
 		return "", "", nil, err
@@ -519,6 +547,13 @@ func (s *Service) AppEnv(ctx context.Context, app store.App, detected []string) 
 	d, err := s.Store.Database(ctx, *app.DatabaseID)
 	if err != nil {
 		return nil, fmt.Errorf("database of app %s: %w", app.Name, err)
+	}
+	if d.Engine != HostEngine {
+		c, err := s.dockerConnection(ctx, d, true)
+		if err != nil {
+			return nil, err
+		}
+		return dbenv.DockerVariables(d.Engine, dbenv.Conn{Host: c.Host, Port: c.Port, User: c.User, Password: c.Password, Database: c.Database}, detected, app.Kind == artifact.KindJar), nil
 	}
 	owner, err := s.Store.User(ctx, d.UserID)
 	if err != nil {

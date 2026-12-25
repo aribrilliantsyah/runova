@@ -81,6 +81,8 @@ type server struct {
 	box            *secret.Box
 	copyDBToDocker func(context.Context, store.Database) (string, error)
 	pgCopy         pgCopyState
+	engineMu       sync.Mutex
+	engineSetup    engineSetup
 }
 
 // New builds the API handler; every route lives under /api.

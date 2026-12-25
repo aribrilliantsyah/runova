@@ -56,7 +56,7 @@ func (s *Service) ListAll(ctx context.Context) ([]AdminDBView, error) {
 			}
 			cache[owner.ID] = pu
 		}
-		v := AdminDBView{Owner: owner.Username, DBView: DBView{ID: d.ID, Name: d.Name, Apps: pu.apps[d.ID], CreatedAt: d.CreatedAt}}
+		v := AdminDBView{Owner: owner.Username, DBView: DBView{ID: d.ID, Name: d.Name, Apps: pu.apps[d.ID], CreatedAt: d.CreatedAt, Engine: d.Engine}}
 		if v.Apps == nil {
 			v.Apps = []string{}
 		}

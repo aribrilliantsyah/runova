@@ -39,6 +39,9 @@ var (
 // creds returns the owner's login to the database, for a connection with the
 // owner's own role.
 func (s *Service) creds(ctx context.Context, u store.User, d store.Database) (pg.Creds, error) {
+	if d.Engine != "" && d.Engine != HostEngine {
+		return pg.Creds{}, invalid("Gunakan klien database untuk engine Docker ini")
+	}
 	password, err := s.rolePassword(ctx, u.ID)
 	if err != nil {
 		return pg.Creds{}, err

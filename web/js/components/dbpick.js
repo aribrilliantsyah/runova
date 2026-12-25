@@ -1,5 +1,5 @@
 import { h, icon, fill } from "/assets/js/dom.js";
-import { pgLogo } from "/assets/js/kinds.js";
+import { databaseLabel, databaseLogo } from "/assets/js/kinds.js";
 import { dbSuffixError } from "/assets/js/validate.js";
 import { DB_HOST_NOTE } from "/assets/js/components/envform.js";
 
@@ -9,24 +9,28 @@ import { DB_HOST_NOTE } from "/assets/js/components/envform.js";
  * dbEnv is the upload's db_env ([{name, kind, standard}]); auto() is {database, kinds} for envForm.setAuto,
  * or null without a database.
  */
-export function dbPick({ databases, used, limit, username, pgDown, createDisabled, dbEnv, onChange }) {
+export function dbPick({ databases, engines = [], used, limit, username, pgDown, dbEnv, onChange }) {
   let choice = "none";
   let suffix = "";
   const left = limit - used;
   const locked = left <= 0;
   const list = h("div", { class: "dbpick", role: "radiogroup", "aria-label": "Database" });
-  const standard = dbEnv.filter((v) => v.standard).map((v) => v.name);
+  const standard = h("div", {});
   const autoNote = h("div", {});
   const auto = h(
     "div",
     { class: "autoenv" },
     autoNote,
-    h("div", {}, "Juga selalu diberikan: ", standard.map((n) => [h("code", {}, n), " "])),
-    h("div", { title: DB_HOST_NOTE }, "Host: server ini (lokal). Password ikut terisi, tidak perlu diketik."),
+    standard,
+    h("div", { title: DB_HOST_NOTE }, "Kredensial diberikan melalui environment saat deploy."),
   );
   const suffixInput = h("input", { class: "f mono", "aria-label": "Nama database baru", placeholder: "billing", autocomplete: "off", spellcheck: "false" });
   const suffixErr = h("div", { class: "errtext", hidden: true });
-  const suffixBox = h("div", { class: "fld", hidden: true, style: { "margin-top": "10px" } }, h("label", {}, "Nama database baru"), h("div", { class: "rowflex" }, h("span", { class: "mono muted" }, `${username}_`), suffixInput), suffixErr);
+  const engineSelect = h("select", { class: "f", id: "deploy-db-engine", onchange: () => { paint(); onChange?.(); } },
+    engines.map(e => h("option", { value: e.id }, e.name)));
+  const suffixBox = h("div", { class: "fld", hidden: true, style: { "margin-top": "10px" } },
+    h("label", { for: engineSelect.id }, "Engine database"), engineSelect,
+    h("label", {}, "Nama database baru"), h("div", { class: "rowflex" }, h("span", { class: "mono muted" }, `${username}_`), suffixInput), suffixErr);
   const opts = [];
   const opt = (value, logo, title, sub, disabled = false) => {
     const b = h(
@@ -45,12 +49,14 @@ export function dbPick({ databases, used, limit, username, pgDown, createDisable
     list.append(b);
   };
 
-  opt("none", icon("ban"), "Tanpa database", "Aplikasi tidak memakai PostgreSQL");
+  opt("none", icon("ban"), "Tanpa database", "Aplikasi tidak memakai database Runova");
   for (const d of databases) {
     const others = d.apps.length ? `Dipakai oleh ${d.apps.join(", ")}` : "Belum dipakai aplikasi";
-    opt(d.id, pgLogo(), d.name, others, pgDown);
+    opt(d.id, databaseLogo(d.engine), d.name, `${databaseLabel(d.engine)} · ${others}`, (d.engine === "postgres-host" || !d.engine) && pgDown);
   }
-  opt("new", icon("plus"), "Buat database baru", createDisabled ? "Dinonaktifkan oleh admin" : pgDown ? "PostgreSQL sedang tidak bisa diakses" : locked ? `Batas ${limit} database tercapai` : `Sisa ${left} dari ${limit}`, createDisabled || locked || pgDown);
+  opt("new", icon("plus"), "Buat database baru", !engines.length ? "Tidak ada engine yang tersedia" : locked ? `Batas ${limit} database tercapai` : `Sisa ${left} dari ${limit}`, !engines.length || locked);
+  const engine = () => choice === "new" ? engineSelect.value : databases.find(d => d.id === choice)?.engine;
+  const supports = v => !["mysql", "mariadb"].includes(engine()) || !/^(PG|POSTGRES)/i.test(v.name);
 
   function dbName() {
     if (choice === "none") return "";
@@ -62,7 +68,10 @@ export function dbPick({ databases, used, limit, username, pgDown, createDisable
     for (const [v, b] of opts) b.setAttribute("aria-checked", String(v === choice));
     for (const [, b] of opts) b.setAttribute("aria-pressed", b.getAttribute("aria-checked"));
     auto.hidden = choice === "none";
-    const detected = dbEnv.filter((v) => !v.standard).map((v) => v.name);
+    const detected = dbEnv.filter(v => !v.standard && supports(v)).map(v => v.name);
+    const keys = dbEnv.filter(v => v.standard && supports(v)).map(v => v.name);
+    if (["mysql", "mariadb"].includes(engine())) keys.push("MYSQL_HOST", "MYSQL_PORT", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DATABASE");
+    fill(standard, keys.length ? ["Variabel koneksi: ", keys.map(n => [h("code", {}, n), " "])] : null);
     fill(
       autoNote,
       "Diisi otomatis dari ",
@@ -87,7 +96,8 @@ export function dbPick({ databases, used, limit, username, pgDown, createDisable
     node: h("div", { class: "fld" }, h("label", {}, "Database"), list, suffixBox, auto),
     choice: () => choice,
     suffix: () => suffix,
-    auto: () => (choice === "none" ? null : { database: dbName(), kinds: Object.fromEntries(dbEnv.map((v) => [v.name, v.kind])) }),
+    engine,
+    auto: () => (choice === "none" ? null : { database: dbName(), kinds: Object.fromEntries(dbEnv.filter(supports).map((v) => [v.name, v.kind])) }),
     error: () => (choice === "new" ? (suffix ? dbSuffixError(suffix) : "Isi nama database baru") : ""),
     label: () => (choice === "none" ? "Tanpa database" : choice === "new" ? `${username}_${suffix || "…"} (baru)` : databases.find((d) => d.id === choice)?.name || "–"),
   };

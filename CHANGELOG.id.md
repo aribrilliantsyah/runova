@@ -4,6 +4,16 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.7.0] - 2026-12-25
+
+### Ditambahkan
+- **Server → Database** bisa menyiapkan PostgreSQL 18, MariaDB 11.4, dan MySQL 8.4 di Docker. Setiap engine memakai satu container bersama, volume persisten, dan alamat bridge privat. Admin menentukan engine yang boleh dipakai pengguna untuk membuat database.
+- Pengguna dapat membuat dan memilih database dari engine yang diaktifkan. Kuota dihitung lintas engine. Runova membuat kredensial per database Docker dan mengisi environment saat deploy. DBX dan backup bawaan panel tetap tersedia untuk PostgreSQL host.
+
+### Diubah
+- Deploy dimulai dari pemilih file yang ringkas atau Docker image, lalu berlanjut ke konfigurasi dan ringkasan.
+- Halaman Proyek dan Canvas dihapus. Aplikasi, database, dan catatan proyek lama tetap tersimpan. Tautan proyek lama mengarah ke Aplikasi atau Deploy.
+
 ## [0.6.0] - 2026-12-25
 
 ### Ditambahkan
@@ -234,6 +244,7 @@ Rilis pertama.
 - Pengguna dengan kuota (aplikasi, memori, CPU, database), batas login, log aktivitas, notifikasi.
 - Migrasi database berversi dengan cadangan otomatis.
 
+[0.7.0]: https://github.com/aribrilliantsyah/runova/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/aribrilliantsyah/runova/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0

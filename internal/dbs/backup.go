@@ -101,6 +101,9 @@ func (s *Service) command(ctx context.Context, bin string, args ...string) *exec
 // BackupNow dumps the database into its backup folder. The dump goes to a
 // temporary file that is renamed on success and removed on failure.
 func (s *Service) BackupNow(ctx context.Context, db store.Database, manual bool) (Backup, error) {
+	if db.Engine != "" && db.Engine != HostEngine {
+		return Backup{}, invalid("Backup panel tersedia untuk PostgreSQL host")
+	}
 	defer s.dbLock(db.Name)()
 	folder := s.backupFolder(db.Name)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
@@ -285,6 +288,9 @@ func (s *Service) BackupAll(ctx context.Context) {
 		return
 	}
 	for _, d := range all {
+		if d.Engine != HostEngine {
+			continue
+		}
 		if ctx.Err() != nil {
 			return
 		}

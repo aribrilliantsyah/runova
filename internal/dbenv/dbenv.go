@@ -198,3 +198,43 @@ func (c Conn) Value(k Kind) string {
 	}
 	return ""
 }
+
+// DockerVariables builds connection variables with the selected engine's URL dialect.
+func DockerVariables(engine string, c Conn, detected []string, jar bool) []string {
+	var scheme, jdbc string
+	vars := Vars(detected, jar)
+	switch engine {
+	case "postgres-docker":
+		scheme, jdbc = "postgres", "postgresql"
+	case "mariadb":
+		scheme, jdbc = "mysql", "mariadb"
+	default:
+		scheme, jdbc = "mysql", "mysql"
+	}
+	if scheme == "mysql" {
+		vars = slices.DeleteFunc(vars, func(v Var) bool {
+			return strings.HasPrefix(strings.ToUpper(v.Name), "PG") || strings.HasPrefix(strings.ToUpper(v.Name), "POSTGRES")
+		})
+		for _, v := range []Var{{"MYSQL_HOST", Host, true}, {"MYSQL_PORT", Port, true}, {"MYSQL_USER", User, true}, {"MYSQL_PASSWORD", Password, true}, {"MYSQL_DATABASE", Database, true}} {
+			if !slices.ContainsFunc(vars, func(x Var) bool { return x.Name == v.Name }) {
+				vars = append(vars, v)
+			}
+		}
+	}
+	hostport := c.Host + ":" + strconv.Itoa(c.Port)
+	out := make([]string, 0, len(vars))
+	for _, v := range vars {
+		value := c.Value(v.Kind)
+		switch v.Kind {
+		case URL:
+			u := url.URL{Scheme: scheme, User: url.UserPassword(c.User, c.Password), Host: hostport, Path: "/" + c.Database}
+			value = u.String()
+		case JDBC:
+			value = "jdbc:" + jdbc + "://" + hostport + "/" + c.Database
+		case R2DBC:
+			value = "r2dbc:" + jdbc + "://" + hostport + "/" + c.Database
+		}
+		out = append(out, v.Name+"="+value)
+	}
+	return out
+}

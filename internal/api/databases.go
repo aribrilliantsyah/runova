@@ -22,6 +22,8 @@ func (s *server) dbRoutes(mux *http.ServeMux, user, admin func(http.HandlerFunc)
 	mux.HandleFunc("GET /api/databases/{id}/connection", user(s.databaseConnection(false)))
 	mux.HandleFunc("POST /api/databases/{id}/connection/reveal", user(s.databaseConnection(true)))
 	mux.HandleFunc("GET /api/admin/databases", admin(s.adminDatabases))
+	mux.HandleFunc("GET /api/server/database-engines", admin(s.databaseEngineStatus))
+	mux.HandleFunc("POST /api/server/database-engines", admin(s.setupDatabaseEngine))
 	s.backupRoutes(mux, user)
 	s.dbPanelRoutes(mux, user)
 }
@@ -69,13 +71,15 @@ func (s *server) listDatabases(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	pgDown := s.dbs.PGDown(r.Context())
 	writeJSON(w, http.StatusOK, struct {
 		Databases      []dbs.DBView `json:"databases"`
 		Used           int          `json:"used"`
 		Limit          int          `json:"limit"`
 		PGDown         bool         `json:"pg_down"`
 		CreateDisabled bool         `json:"create_disabled"`
-	}{list, len(list), u.Quota.Databases, s.dbs.PGDown(r.Context()), settings.PostgreSQLCreateDisabled})
+		Engines        []dbs.Engine `json:"engines"`
+	}{list, len(list), u.Quota.Databases, pgDown, settings.PostgreSQLCreateDisabled, s.dbs.AvailableEngines(settings, pgDown)})
 }
 
 func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +87,7 @@ func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Suffix    string `json:"suffix"`
 		ProjectID *int64 `json:"project_id"`
+		Engine    string `json:"engine"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -90,7 +95,7 @@ func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {
 	if !s.canUseProject(w, r, u.ID, body.ProjectID) {
 		return
 	}
-	d, err := s.dbs.CreateInProject(r.Context(), u, body.Suffix, body.ProjectID)
+	d, err := s.dbs.CreateWithEngine(r.Context(), u, body.Suffix, body.ProjectID, body.Engine)
 	if err != nil {
 		dbError(w, r, err)
 		return

@@ -4,6 +4,16 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.7.0] - 2026-12-25
+
+### Added
+- **Server → Database** can set up PostgreSQL 18, MariaDB 11.4, and MySQL 8.4 in Docker. Each engine runs in a shared container with a persistent volume and a private bridge address. Admins control which engines users can create databases on.
+- Database creation and deploy support the enabled engines. All engines share the user's database quota. Runova provisions per-database credentials for Docker engines and injects connection variables when the app deploys. DBX and panel backups still cover host PostgreSQL.
+
+### Changed
+- Deploy starts with a compact file picker or a Docker image, then opens configuration and the deploy summary.
+- Project and Canvas screens were removed. Existing apps, databases, and project records are preserved. Old project links redirect to Apps or Deploy.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
@@ -234,6 +244,7 @@ First release.
 - Users with quotas (apps, memory, CPU, databases), login limit, activity log, notifications.
 - Versioned database migrations with automatic backups.
 
+[0.7.0]: https://github.com/aribrilliantsyah/runova/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/aribrilliantsyah/runova/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/aribrilliantsyah/runova/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/aribrilliantsyah/runova/compare/v0.3.15...v0.4.0

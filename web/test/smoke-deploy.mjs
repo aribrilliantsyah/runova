@@ -21,6 +21,7 @@ try {
   step("empty list invites the first deploy");
   await page.goto(`${srv.url}/#/apps`);
   await page.waitForSelector("text=Deploy aplikasi pertama");
+  check(await page.getByRole("link", { name: "Proyek", exact: true }).count() === 0, "apps have no project navigation");
 
   step("deploy page: upload the sample JAR, review opens with the name on top");
   await page.goto(`${srv.url}/#/deploy`);

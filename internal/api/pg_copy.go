@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"runova/internal/auth"
+	"runova/internal/dbs"
 	"runova/internal/store"
 )
 
@@ -86,6 +87,10 @@ func (s *server) startPGCopy(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			serverError(w, r, err)
+			return
+		}
+		if db.Engine != dbs.HostEngine {
+			writeError(w, http.StatusBadRequest, "Pilih database PostgreSQL host untuk migrasi")
 			return
 		}
 		sources = append(sources, db)

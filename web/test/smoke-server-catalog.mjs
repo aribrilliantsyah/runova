@@ -22,6 +22,27 @@ try {
   await page.waitForSelector('[aria-label="Izinkan database PostgreSQL baru"][aria-checked=true]');
   check((await page.request.post(srv.url + "/api/databases", { data: { suffix: "allowed" } })).status() === 201, "enable restores user provisioning");
 
+  let setupEngine;
+  let ready = false;
+  await page.route("**/api/server/database-engines", route => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      setupEngine = req.postDataJSON().engine;
+      ready = true;
+      return route.fulfill({ status: 202, json: { state: "running", engine: setupEngine } });
+    }
+    return route.fulfill({ json: { engines: [{ id: "mariadb", name: "MariaDB", image: "docker.io/library/mariadb:11.4", ready }], setup: {} } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await page.getByRole("button", { name: "Setup engine", exact: true }).click();
+  await page.getByRole("button", { name: "Menyiapkan…", exact: true }).waitFor();
+  check(setupEngine === "mariadb", "setup starts the selected engine");
+  await page.reload();
+  const mysqlSwitch = page.getByRole("switch", { name: "Izinkan database MariaDB", exact: true });
+  await mysqlSwitch.click();
+  await page.locator('[aria-label="Izinkan database MariaDB"][aria-checked=true]').waitFor();
+
   const databases = Array.from({ length: 26 }, (_, i) => ({ id: i + 1, name: "admin_db" + String(i + 1).padStart(2, "0"), owner: "admin" }));
   let selected;
   await page.route("**/api/server/postgres-copy*", route => {

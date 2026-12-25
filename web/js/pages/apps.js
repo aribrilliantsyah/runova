@@ -26,7 +26,7 @@ export async function renderApps(root) {
   const heading = h("div", {}, h("h1", {}, "Aplikasi"), intro);
   const deployBtn = h("a", { class: "btn pri", href: "#/deploy" }, icon("plus"), "Deploy aplikasi");
   const body = h("div", { class: "pb" }, h("div", { class: "loading" }, "Memuat…"));
-  root.append(h("section", {}, h("div", { class: "ph" }, heading, h("div", { class: "acts" }, deployBtn)), appSections("apps"), body));
+  root.append(h("section", {}, h("div", { class: "ph" }, heading, h("div", { class: "acts" }, deployBtn)), body));
 
   async function load() {
     const current = ++request;
@@ -108,11 +108,4 @@ export async function renderApps(root) {
   await load().catch((e) => body.replaceChildren(h("div", { class: "err", role: "alert" }, icon("circle-alert"), h("span", {}, e.message))));
   const stop = poll(() => load(), POLL_MS);
   return stop;
-}
-
-export function appSections(active) {
-  return h("nav", { class: "section-nav", "aria-label": "Bagian Aplikasi" },
-    h("a", { href: "#/apps", "aria-current": active === "apps" ? "page" : null }, "Semua aplikasi"),
-    h("a", { href: "#/projects", "aria-current": active === "projects" ? "page" : null }, "Proyek"),
-  );
 }

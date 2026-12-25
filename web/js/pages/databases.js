@@ -2,7 +2,7 @@ import * as api from "/assets/js/api.js";
 import { h, icon, fmtBytes, fmtDate, fmtDateTime, copyText, fill, setBar, poll } from "/assets/js/dom.js";
 import { act } from "/assets/js/components/act.js";
 import { dialog, confirm } from "/assets/js/components/dialog.js";
-import { pgLogo } from "/assets/js/kinds.js";
+import { databaseLabel, databaseLogo } from "/assets/js/kinds.js";
 import { dbSuffixError } from "/assets/js/validate.js";
 import * as session from "/assets/js/session.js";
 import { toast } from "/assets/js/toast.js";
@@ -36,23 +36,26 @@ export async function renderDatabases(root) {
   const newBtn = h("button", { class: "btn pri", id: "dbNewBtn", type: "button" }, icon("plus"), "Buat database");
   // A link, not window.open: DBX needs a moment to start and "#/dbx" waits for it in the new tab.
   const dbxLink = info.dbx_enabled ? h("a", { class: "btn", id: "dbxOpen", href: "#/dbx", target: "_blank", rel: "noopener" }, "Buka di DBX", icon("external-link")) : null;
-  const dbxNote = info.dbx_enabled ? h("div", { class: "gnote", id: "dbxNote" }, icon("info"), h("span", {}, "DBX membuka semua databasemu di tab baru. Riwayat dan SQL yang disimpan di sana hilang saat DBX berhenti (15 menit tanpa kegiatan). Ekspor dan impor di DBX sampai sekitar 60 MB; untuk yang lebih besar pakai backup, export, dan restore di halaman ini.")) : null;
-  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Database"), h("p", {}, "PostgreSQL di server ini. Semua database milikmu memakai satu akun: ", h("span", { class: "mono" }, me.username), ".")), h("div", { class: "acts" }, countChip, dbxLink, newBtn)), body));
+  const dbxNote = info.dbx_enabled ? h("div", { class: "gnote", id: "dbxNote" }, icon("info"), h("span", {}, "DBX terhubung ke PostgreSQL host. Untuk database Docker, gunakan detail koneksi atau SSH tunnel.")) : null;
+  root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Database"), h("p", {}, "Kelola database dan koneksi aplikasi.")), h("div", { class: "acts" }, countChip, dbxLink, newBtn)), body));
 
   const full = () => data.used >= data.limit;
-  const blocked = () => full() || data.pg_down || data.create_disabled;
+  const blocked = () => full() || !data.engines?.length;
+  const hostDB = d => !d.engine || d.engine === "postgres-host";
 
   function createDialog() {
     const input = h("input", { class: "f mono", "aria-label": "Nama database", placeholder: "billing", autocomplete: "off", spellcheck: "false" });
+    const engine = h("select", { class: "f", id: "new-db-engine" }, data.engines.map(e => h("option", { value: e.id }, e.name)));
     return dialog({
       title: "Buat database",
       submit: "Buat database",
-      body: [h("div", { class: "fld" }, h("label", {}, "Nama"), h("div", { class: "rowflex" }, h("span", { class: "mono muted" }, `${me.username}_`), input), h("div", { class: "hint" }, "Huruf kecil, angka, dan garis bawah; diawali huruf."))],
+      body: [h("div", { class: "fld" }, h("label", { for: engine.id }, "Engine database"), engine),
+        h("div", { class: "fld" }, h("label", {}, "Nama"), h("div", { class: "rowflex" }, h("span", { class: "mono muted" }, `${me.username}_`), input), h("div", { class: "hint" }, "Huruf kecil, angka, dan garis bawah; diawali huruf."))],
       onSubmit: async () => {
         const suffix = input.value.trim().toLowerCase();
         const bad = dbSuffixError(suffix);
         if (bad) throw new Error(bad);
-        const d = await api.post("/api/databases", { suffix });
+        const d = await api.post("/api/databases", { suffix, engine: engine.value });
         selected = d.id;
         toast(`${d.name} dibuat`);
         await load();
@@ -62,16 +65,16 @@ export async function renderDatabases(root) {
   newBtn.addEventListener("click", createDialog);
 
   function card(d) {
-    const logoBox = h("span", { class: "pglogo" }, pgLogo());
+    const logoBox = h("span", { class: "pglogo" }, databaseLogo(d.engine));
     const del = h("button", { class: "btn sm ghost", type: "button", "aria-label": `Hapus ${d.name}`, onclick: () => remove(d) }, icon("trash-2"));
     const open = h("button", { class: "btn sm ghost", type: "button", "data-conn": d.name, onclick: () => { selected = d.id; revealed = null; conn = null; render(); loadConn(); } }, icon("plug"), "Koneksi");
     const used = d.apps.length ? d.apps.map((a) => h("span", { class: "chip" }, icon("package"), a)) : [h("span", { class: "muted", style: { "font-size": "12px" } }, "Belum dipakai aplikasi")];
     return h(
       "article",
       { class: "dbcard", "data-db": d.name },
-      h("div", { class: "h" }, logoBox, h("div", {}, h("b", { class: "mono" }, d.name), h("div", { class: "sub" }, `${fmtBytes(d.size_bytes)} · dibuat ${fmtDate(d.created_at)}`)), h("span", { class: "r" }, h("span", { class: "dot ok", title: "Aktif" }))),
+      h("div", { class: "h" }, logoBox, h("div", {}, h("b", { class: "mono" }, d.name), h("div", { class: "sub" }, `${databaseLabel(d.engine)} · ${hostDB(d) ? fmtBytes(d.size_bytes) + " · " : ""}dibuat ${fmtDate(d.created_at)}`))),
       h("div", { class: "used" }, used),
-      h("div", { class: "ft" }, h("span", {}, `${d.connections} koneksi aktif`), h("div", { class: "r" }, open, del)),
+      h("div", { class: "ft" }, h("span", {}, hostDB(d) ? `${d.connections} koneksi aktif` : "Jaringan privat"), h("div", { class: "r" }, open, del)),
     );
   }
 
@@ -93,8 +96,8 @@ export async function renderDatabases(root) {
   }
 
   function newCard() {
-    const reason = data.create_disabled ? "Admin menonaktifkan pembuatan database baru." : data.pg_down ? "PostgreSQL sedang tidak bisa diakses." : full() ? `${data.used} dari ${data.limit}. Minta admin menaikkan batas, atau hapus database yang tidak dipakai.` : `Sisa ${data.limit - data.used} dari batas ${data.limit} yang diatur admin`;
-    const title = data.create_disabled ? "Pembuatan database nonaktif" : data.pg_down ? "PostgreSQL tidak aktif" : full() ? "Batas database tercapai" : "Buat database";
+    const reason = full() ? `${data.used} dari ${data.limit} database terpakai.` : !data.engines?.length ? "Hubungi admin untuk mengaktifkan engine database." : `Sisa ${data.limit - data.used} dari batas ${data.limit} database`;
+    const title = full() ? "Batas database tercapai" : !data.engines?.length ? "Engine tidak tersedia" : "Buat database";
     const b = h("button", { class: "dbnew", id: "dbNewCard", type: "button", "aria-disabled": blocked() ? "true" : null }, icon(blocked() ? "lock" : "plus"), h("b", {}, title), h("span", {}, reason));
     b.addEventListener("click", () => !blocked() && createDialog());
     return b;
@@ -129,7 +132,13 @@ export async function renderDatabases(root) {
       }),
     );
     const sshHost = info.public_ip || info.panel_domain || "<host-server>";
-    const tunnel = kvRow("SSH tunnel", `ssh -N -L 5433:127.0.0.1:${conn?.port || 5432} <user-ssh>@${sshHost}`);
+    const tunnelHost = hostDB(d) ? "127.0.0.1" : conn?.host;
+    const tunnel = kvRow("SSH tunnel", `ssh -N -L 5433:${tunnelHost}:${conn?.port || 5432} <user-ssh>@${sshHost}`);
+    if (!hostDB(d)) return h("section", { class: "card conn", id: "connCard" },
+      h("header", {}, h("h3", {}, d.name), h("div", { class: "r" }, showBtn)),
+      h("div", { class: "bd" }, conn ? [h("div", { class: "kvbox" }, rows.map(r => r.el)),
+        h("p", {}, "Pilih database ini saat deploy agar Runova mengisi environment koneksi. Untuk klien di luar server, gunakan SSH tunnel."),
+        h("div", { class: "kvbox", id: "sshTunnel" }, tunnel.el)] : h("p", { class: "muted" }, "Detail koneksi belum tersedia.")));
     return h(
       "section",
       { class: "card conn", id: "connCard" },
@@ -236,15 +245,15 @@ export async function renderDatabases(root) {
   function render() {
     countChip.textContent = `${data.used} dari ${data.limit} database`;
     newBtn.disabled = blocked();
-    newBtn.title = data.create_disabled ? "Pembuatan database dinonaktifkan admin" : full() ? "Batas database tercapai" : data.pg_down ? "PostgreSQL tidak bisa diakses" : "";
-    if (dbxLink) dbxLink.hidden = dbxNote.hidden = !data.databases.length || data.pg_down;
+    newBtn.title = full() ? "Batas database tercapai" : !data.engines?.length ? "Engine database tidak tersedia" : "";
+    if (dbxLink) dbxLink.hidden = dbxNote.hidden = !data.databases.some(hostDB) || data.pg_down;
     if (top.parentNode !== body) fill(body, top, workSlot, bottom);
     const sel = data.databases.find((d) => d.id === selected);
     fill(top, data.pg_down ? pgDownBanner() : null, h("div", { class: "dbgrid" }, data.databases.map(card), newCard()), dbxNote);
-    fill(bottom, sel ? [connCard(sel), backupCard(sel)] : null);
+    fill(bottom, sel ? [connCard(sel), hostDB(sel) ? backupCard(sel) : null] : null);
     if ((sel?.id ?? null) !== workID) {
       workID = sel?.id ?? null;
-      work = sel ? dbWork(sel, { pgDown: () => data.pg_down }) : null;
+      work = sel && hostDB(sel) ? dbWork(sel, { pgDown: () => data.pg_down }) : null;
       fill(workSlot, work?.el);
     }
   }
@@ -260,7 +269,8 @@ export async function renderDatabases(root) {
       conn = null;
       toast(e.message, "err");
     }
-    await loadBackups(d);
+    if (hostDB(d)) await loadBackups(d);
+    else render();
   }
 
   async function loadBackups(d) {

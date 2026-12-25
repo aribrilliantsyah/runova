@@ -173,6 +173,9 @@ func serve(cfg config.Config, stderr io.Writer) int {
 		return 1
 	}
 	defer closePG()
+	if !cfg.FakeBackends {
+		dbSvc.Engines = &dbs.Engines{DockerHost: cfg.DockerHost}
+	}
 	svc.DBEnv = dbSvc.AppEnv
 
 	// CPU is shared by every app; containers from before that keep a cap until lifted.

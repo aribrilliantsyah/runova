@@ -10,7 +10,7 @@ import { toast } from "/assets/js/toast.js";
 const UPDATE_COMMAND = "sudo runova update";
 const UPDATE_POLL_MS = 30 * 60 * 1000;
 
-const NAV_KEY = { projects: "apps", apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
+const NAV_KEY = { apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
 
 /**
  * buildShell({onLogout}) → {root, content, setView, setCrumb, refresh, mbar, destroy}.

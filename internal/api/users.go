@@ -348,6 +348,12 @@ func (s *server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.stopDBX(r.Context(), id)
+	if s.dbs != nil {
+		if err := s.dbs.DeleteDockerDatabases(r.Context(), target); err != nil {
+			dbError(w, r, err)
+			return
+		}
+	}
 	s.userRoleHook(r, "Role PostgreSQL untuk "+target.Username+" belum dihapus", func() error { return s.dbs.OnUserDeleted(r.Context(), target.Username) })
 	switch err := s.store.DeleteUser(r.Context(), id); {
 	case errors.Is(err, store.ErrNotFound):

@@ -1,7 +1,6 @@
 import * as api from "/assets/js/api.js";
 import { h, icon, fmtBytes, fmtMB, fill } from "/assets/js/dom.js";
 import { ctx } from "/assets/js/ctx.js";
-import { dialog } from "/assets/js/components/dialog.js";
 import * as session from "/assets/js/session.js";
 import { uploader } from "/assets/js/components/uploader.js";
 import { imagePick } from "/assets/js/components/imagepick.js";
@@ -28,30 +27,28 @@ const PRESETS = [
  * name on top, what was detected, the optional address, database and environment, the size,
  * and the advanced options folded. Deploy opens the deployment's live progress.
  */
-export async function renderDeploy(root, params = {}) {
+export async function renderDeploy(root) {
   const pending = h("div", { class: "loading", role: "status" }, "Memuat konfigurasi deploy…");
   root.append(pending);
   try {
-    const project = params.id ? await api.get("/api/projects/" + encodeURIComponent(params.id)) : null;
-    if (pending.isConnected) return await deployForm(pending, project);
+    return await deployForm(pending);
   } catch (e) {
     if (pending.isConnected) pending.replaceWith(h("div", { class: "pb" },
       h("p", { class: "err", role: "alert" }, e.message),
-      h("a", { class: "btn", href: "#/projects" }, "Kembali ke proyek")));
+      h("a", { class: "btn", href: "#/apps" }, "Kembali ke aplikasi")));
   }
 }
 
-async function deployForm(pending, project) {
+async function deployForm(pending) {
   const user = session.current();
-  const [info, appsData, dbData, hostingData, projects] = await Promise.all([api.get("/api/info"), api.get("/api/apps"), api.get("/api/databases"), api.get("/api/hosting-domains"), project ? [] : api.get("/api/projects")]);
+  const [info, appsData, dbData, hostingData] = await Promise.all([api.get("/api/info"), api.get("/api/apps"), api.get("/api/databases"), api.get("/api/hosting-domains")]);
   // Image deploys are off until an admin turns the runtime on; then the wizard offers them.
   const imageOn = info.runtimes?.image === true;
   const credentials = imageOn ? await api.get("/api/registry-credentials") : [];
   if (!pending.isConnected) return;
   const usage = appsData.usage;
   const shell = ctx.shell;
-  const back = project ? "#/projects/" + project.id : "#/apps";
-  if (project) shell.setCrumb([["network", "Proyek", "/projects"], [null, project.name, back.slice(1)], ["cloud-upload", "Deploy aplikasi", back.slice(1) + "/deploy"]]);
+  const back = "#/apps";
 
   let up = null; // the server's upload result
   let javaVersion = 0;
@@ -66,6 +63,7 @@ async function deployForm(pending, project) {
 
   const newUploader = () => uploader({
     limitMB: info.upload_limit_mb,
+    compact: true,
     onDone: (r) => {
       up = r;
       const allowed = r.allowed_java || [];
@@ -122,10 +120,9 @@ async function deployForm(pending, project) {
   const missing = h("ul", { class: "dmiss", "aria-live": "polite" });
   const sumBox = h("dl", { class: "dsum" });
 
-  const introText = h("p", {});
-  const introHint = h("p", {}, "Pilih tujuan dan sumber aplikasi.");
-  const intro = h("header", { class: "dintro" }, h("h1", {}, "Deploy aplikasi"), introHint);
-  const uploadSec = h("section", { class: "dupload" });
+  const introHint = h("p", {}, "Unggah hasil build atau gunakan image Docker.");
+  const intro = h("header", { class: "ph" }, h("div", {}, h("h1", {}, "Deploy aplikasi"), introHint));
+  const uploadSec = h("section", { class: "dupload card" });
   const startCmd = h("input", { class: "f mono", id: "start-cmd", "aria-label": "Perintah start", placeholder: "node server.js", spellcheck: "false", autocomplete: "off" });
   startCmd.addEventListener("input", () => refresh());
   const args = h("input", { class: "f mono", id: "args", "aria-label": "Parameter program", spellcheck: "false", autocomplete: "off" });
@@ -135,16 +132,6 @@ async function deployForm(pending, project) {
     srcBtn("src-file", "file", kindLogo("jar"), "File hasil build", "JAR atau binary Linux"),
     imageOn ? srcBtn("src-image", "image", kindLogo("image"), "Image Docker", "Image dari registry") : null);
   const sourceBody = h("div", { class: "deploy-source-body" });
-  const projectSelect = h("select", { class: "f", id: "deploy-project" },
-    h("option", { value: "" }, "Tanpa proyek"),
-    projects.map(p => h("option", { value: p.id }, p.name)));
-  projectSelect.addEventListener("change", () => {
-    if (projectSelect.value) location.hash = `#/projects/${projectSelect.value}/deploy`;
-  });
-  const destination = h("section", { class: "dsec deploy-destination" },
-    project ? h("div", { class: "fld" }, h("b", {}, "Proyek"), h("a", { href: back }, project.name))
-      : h("div", { class: "fld" }, h("label", { for: projectSelect.id }, "Proyek"), projectSelect,
-        h("a", { href: "#/projects", class: "deploy-project-link" }, "Kelola proyek")));
   function setSource(next) {
     if (next === source) return;
     current().discard();
@@ -156,17 +143,16 @@ async function deployForm(pending, project) {
     build();
   }
   function paintSource() {
-    introText.textContent = source === "image" ? "Masukkan referensi image yang diizinkan oleh admin." : "Pilih file untuk mendeteksi runtime, port, dan variabel yang dibutuhkan.";
-    sourceBody.replaceChildren(introText, current().node);
+    sourceBody.replaceChildren(current().node);
     for (const b of srcSw.children) b.setAttribute("aria-pressed", String(b.id === `src-${source}`));
   }
-  uploadSec.append(h("h2", {}, "Sumber aplikasi"), srcSw, sourceBody);
+  uploadSec.append(h("header", {}, h("h3", {}, "Sumber aplikasi")), h("div", { class: "bd" }, imageOn ? srcSw : null, sourceBody));
   const review = h("div", { class: "dreview", hidden: true });
   const steps = h("ol", { class: "deploy-steps", "aria-label": "Langkah deploy" },
-    ["Sumber", "Konfigurasi", project ? "Tinjau" : "Deploy"].map(label => h("li", {}, label)));
+    ["Sumber", "Konfigurasi"].map((label, index) => h("li", {}, h("span", {}, index + 1), label)));
   const rail = h("aside", { class: "drail", "aria-label": "Ringkasan deploy", hidden: true }, h("h3", {}, "Ringkasan deploy"), sumBox, missing, submitErr, deployBtn, h("a", { class: "btn ghost dcancel", href: back }, "Batal"));
-  const page = h("section", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, intro, steps, destination, uploadSec, review), rail);
-  pending.replaceWith(page);
+  const page = h("div", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, steps, uploadSec, review), rail);
+  pending.replaceWith(h("section", {}, intro, page));
   paintSource();
 
   const sec = (id, title, sub, ...body) => h("section", { class: "dsec", id }, h("header", {}, h("h2", {}, title), sub ? h("p", {}, sub) : null), ...body);
@@ -320,8 +306,8 @@ async function deployForm(pending, project) {
     const has = Boolean(up);
     setStep(has ? 1 : 0);
     page.classList.toggle("has", has);
-    introHint.textContent = has ? "Periksa runtime, database, dan kebutuhan resource." : "Pilih tujuan dan sumber aplikasi.";
-    if (!project) projectSelect.disabled = has;
+    introHint.textContent = has ? "Periksa konfigurasi sebelum menjalankan aplikasi." : imageOn ? "Unggah hasil build atau gunakan image Docker." : "Unggah JAR atau binary Linux.";
+    srcSw.hidden = has;
     review.hidden = rail.hidden = !has;
     shell.mbar.deploy.style.setProperty("display", has ? "" : "none");
     if (!has) {
@@ -331,7 +317,7 @@ async function deployForm(pending, project) {
       return;
     }
     const r = up.report;
-    pick = dbPick({ databases: dbData.databases, used: dbData.used, limit: dbData.limit, username: user.username, pgDown: dbData.pg_down, createDisabled: dbData.create_disabled, dbEnv: up.db_env || [], onChange: () => { env.setAuto(pick.auto()); refresh(); } });
+    pick = dbPick({ databases: dbData.databases, engines: dbData.engines, used: dbData.used, limit: dbData.limit, username: user.username, pgDown: dbData.pg_down, dbEnv: up.db_env || [], onChange: () => { env.setAuto(pick.auto()); refresh(); } });
     env = envForm({ detected: r.env, onChange: () => refresh(), foldOptional: true });
     saved = folderList({ appName: () => name.value || "aplikasi", detected: r.folders || [], onChange: () => refresh() });
     env.setAuto(pick.auto());
@@ -346,11 +332,11 @@ async function deployForm(pending, project) {
         nameErr,
         h("div", { class: "hint", id: "nm-hint" }, "Huruf kecil, angka, dan tanda hubung. Dipakai di alamat dan di daftar aplikasi."),
       ),
-      sec("d-run", "Terdeteksi dari file", usable ? "Periksa dan ubah bila perlu." : "File ini belum bisa dijalankan di server ini.", detected()),
+      sec("d-run", r.kind === "image" ? "Image dan runtime" : "File dan runtime", usable ? null : "Sumber ini belum bisa dijalankan di server ini.", detected()),
       usable ? [
         r.kind === "image" ? sec("d-cmd", ["Perintah start ", opt("opsional")], "Kosong: Runova menjalankan entrypoint dan cmd bawaan image. Isi bila image butuh root untuk entrypoint-nya; perintah ini menggantikan entrypoint dan cmd, ditulis seperti di terminal.", h("div", { class: "fld" }, startCmd, h("div", { class: "hint" }, "Contoh: node custom-server.js. Spasi memisahkan kata; kutip \" atau ' mengelompokkan."))) : params(),
         sec("d-addr", ["Alamat ", opt("opsional")], "Subdomain siap pakai tanpa mengatur DNS. Bisa ditambah nanti.", address.node),
-        sec("d-db", ["Database ", opt("opsional")], "PostgreSQL untuk aplikasi ini. Variabel koneksinya diisi otomatis.", pick.node),
+        sec("d-db", ["Database ", opt("opsional")], "Pilih database yang sesuai dengan driver aplikasi. Runova mengisi variabel koneksinya.", pick.node),
         sec("d-env", "Environment", env.missing().length ? "Isi variabel bertanda * sebelum deploy." : "Variabel yang dibaca aplikasi saat berjalan.", env.node),
         sec("d-size", "Ukuran", "Memori dan disk dari kuota akunmu.", ...sizes()),
         storage(),
@@ -422,7 +408,7 @@ async function deployForm(pending, project) {
     // On phones the bar button stays usable: while something is missing it names it and jumps there.
     shell.mbar.deploy.disabled = submitting;
     shell.mbar.deploy.classList.toggle("pending", list.length > 0);
-    const label = submitting ? "Memulai deploy…" : list.length ? `Deploy (${list.length} belum siap)` : project ? "Tinjau deploy" : "Deploy";
+    const label = submitting ? "Memulai deploy…" : list.length ? `Deploy (${list.length} belum siap)` : "Deploy";
     fill(deployBtn, icon("rocket"), label);
     fill(shell.mbar.deploy, icon(list.length && !submitting ? "circle-alert" : "rocket"), h("span", { class: "mlabel" }, list.length && !submitting ? list[0].text : label));
   }
@@ -443,20 +429,21 @@ async function deployForm(pending, project) {
       return;
     }
     submitting = true;
-    setStep(2);
     submitErr.hidden = true;
     deployBtn.setAttribute("aria-busy", "true");
     refresh();
     try {
       let databaseId = null;
       if (pick.choice() === "new") {
-        createdDB ??= await api.post("/api/databases", { suffix: pick.suffix(), project_id: project?.id });
+        if (createdDB?.suffix !== pick.suffix() || createdDB?.engine !== pick.engine()) {
+          const { id } = await api.post("/api/databases", { suffix: pick.suffix(), engine: pick.engine() });
+          createdDB = { id, suffix: pick.suffix(), engine: pick.engine() };
+        }
         databaseId = createdDB.id;
       } else if (pick.choice() !== "none") {
         databaseId = pick.choice();
       }
       const body = {
-        project_id: project?.id,
         upload_id: up.id,
         name: name.value,
         internal_port: effectivePort(),
@@ -500,7 +487,6 @@ async function deployForm(pending, project) {
       submitErr.scrollIntoView({ block: "nearest" });
     } finally {
       submitting = false;
-      if (up) setStep(1);
       deployBtn.removeAttribute("aria-busy");
       refresh();
     }
@@ -512,26 +498,13 @@ async function deployForm(pending, project) {
     }
   }
 
-  async function reviewDeploy() {
-    if (!project || problems().length || submitting) return submit();
-    setStep(2);
-    const approved = await dialog({
-      title: "Tinjau deploy",
-      body: [h("p", {}, project.name), sumBox.cloneNode(true)],
-      submit: "Mulai deploy",
-      cancel: "Kembali ke konfigurasi",
-    });
-    if (!page.isConnected) return;
-    setStep(1);
-    if (approved) await submit();
-  }
-  deployBtn.addEventListener("click", reviewDeploy);
+  deployBtn.addEventListener("click", submit);
 
   // Phones: the bottom bar carries Batal and Deploy.
   shell.mbar.next.style.setProperty("display", "none");
   shell.mbar.prevText.textContent = "Batal";
   shell.mbar.prev.onclick = () => (location.hash = back);
-  shell.mbar.deploy.onclick = reviewDeploy;
+  shell.mbar.deploy.onclick = submit;
   build();
 
   return () => {

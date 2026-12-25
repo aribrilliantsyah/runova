@@ -106,6 +106,26 @@ func TestCreateQuota(t *testing.T) {
 	}
 }
 
+func TestDatabaseQuotaIncludesEveryEngine(t *testing.T) {
+	e := newEnv(t)
+	u := e.user(t, "budi", store.RoleUser)
+	ctx := t.Context()
+	for _, db := range []store.Database{
+		{UserID: u.ID, Name: "budi_a", Engine: "mariadb"},
+		{UserID: u.ID, Name: "budi_b", Engine: "mariadb"},
+		{UserID: u.ID, Name: "budi_c", Engine: dbs.HostEngine},
+	} {
+		if _, err := e.st.CreateDatabase(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, engine := range []string{dbs.HostEngine, "postgres-docker", "mariadb", "mysql"} {
+		if _, err := e.svc.CreateWithEngine(ctx, u, "extra", nil, engine); !errors.Is(err, dbs.ErrQuota) {
+			t.Fatalf("%s: want shared quota error, got %v", engine, err)
+		}
+	}
+}
+
 func TestCreateNameRules(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

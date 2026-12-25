@@ -123,7 +123,7 @@ export function renderAdvanced(page) {
     sel.value = String(app.database_id || 0);
     const save = h("button", { class: "btn dark", type: "button" }, "Simpan database");
     save.addEventListener("click", () => act(save, () => patch({ database_id: Number(sel.value) }, "Database disimpan")));
-    return card("Database terpakai", "DATABASE_URL, variabel PG*, dan variabel database yang dikenali di aplikasi (DB_URL, DB_PASSWORD…) diisi otomatis, termasuk password. Berlaku setelah deploy ulang.", [dbs.pg_down ? h("p", { class: "hint", style: { "margin-top": "0" } }, "PostgreSQL sedang tidak bisa diakses; pilihan tetap bisa disimpan.") : null, h("div", { class: "fld", style: { margin: "0" } }, sel)], { foot: [h("span", { class: "spacer" }), save] });
+    return card("Database terpakai", "Variabel koneksi mengikuti engine database yang dipilih. Perubahan berlaku setelah deploy ulang.", [dbs.pg_down ? h("p", { class: "hint", style: { "margin-top": "0" } }, "PostgreSQL host sedang tidak bisa diakses.") : null, h("div", { class: "fld", style: { margin: "0" } }, sel)], { foot: [h("span", { class: "spacer" }), save] });
   }
 
   // The start command as one line: words with spaces or quotes are quoted so the server splits it back the same way.

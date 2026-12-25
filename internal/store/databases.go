@@ -21,24 +21,30 @@ func isForeignKey(err error) bool {
 // Database is a PostgreSQL database created for a user. Name is the full
 // PostgreSQL name, "<username>_<suffix>".
 type Database struct {
-	ProjectID *int64 `json:"project_id"`
-	ID        int64  `json:"id"`
-	UserID    int64  `json:"user_id"`
-	Name      string `json:"name"`
-	CreatedAt int64  `json:"created_at"`
+	Engine         string `json:"engine"`
+	EngineUser     string `json:"-"`
+	EnginePassword string `json:"-"`
+	ProjectID      *int64 `json:"project_id"`
+	ID             int64  `json:"id"`
+	UserID         int64  `json:"user_id"`
+	Name           string `json:"name"`
+	CreatedAt      int64  `json:"created_at"`
 }
 
-const databaseCols = `id, user_id, name, created_at, project_id`
+const databaseCols = `id, user_id, name, created_at, project_id, engine, engine_user, engine_password`
 
 func scanDatabase(r scanner) (Database, error) {
 	var d Database
-	err := r.Scan(&d.ID, &d.UserID, &d.Name, &d.CreatedAt, &d.ProjectID)
+	err := r.Scan(&d.ID, &d.UserID, &d.Name, &d.CreatedAt, &d.ProjectID, &d.Engine, &d.EngineUser, &d.EnginePassword)
 	return d, err
 }
 
 // CreateDatabase inserts d; ErrConflict when the name is taken.
 func (s *Store) CreateDatabase(ctx context.Context, d Database) (Database, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO databases(user_id, name, created_at, project_id) VALUES(?,?,?,?)`, d.UserID, d.Name, d.CreatedAt, d.ProjectID)
+	if d.Engine == "" {
+		d.Engine = "postgres-host"
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO databases(user_id, name, created_at, project_id, engine, engine_user, engine_password) VALUES(?,?,?,?,?,?,?)`, d.UserID, d.Name, d.CreatedAt, d.ProjectID, d.Engine, d.EngineUser, d.EnginePassword)
 	if isUnique(err) {
 		return Database{}, ErrConflict
 	}
@@ -172,7 +178,7 @@ type DatabaseRow struct {
 
 func (s *Store) DatabasePage(ctx context.Context, search string, offset, limit int) ([]DatabaseRow, int, error) {
 	const filtered = ` FROM databases d JOIN users u ON u.id=d.user_id
-	    WHERE instr(lower(d.name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0`
+	    WHERE d.engine = 'postgres-host' AND (instr(lower(d.name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0)`
 	var total int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*)"+filtered, search, search).Scan(&total); err != nil {
 		return nil, 0, err

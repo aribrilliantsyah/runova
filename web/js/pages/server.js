@@ -46,6 +46,7 @@ export async function renderServer(root, { section = "" } = {}) {
   let st = null;
   let upd = null;
   let dbx = null;
+  let engineState = { engines: [], setup: {} };
   let settings;
   const hosting = hostingCard();
   const pgCopy = postgresCopy();
@@ -276,13 +277,36 @@ export async function renderServer(root, { section = "" } = {}) {
     });
     const item = (mark, title, detail, action) => h("div", { class: "rtitem" },
       h("span", { class: "rtlogo" }, mark), h("div", {}, h("b", {}, title), h("small", {}, detail)), action);
+    const engines = engineState.engines || [];
+    const setup = engineState.setup;
+    function setupEngine(engine) {
+      return dialog({
+        title: "Setup " + engine.name,
+        body: h("p", {}, "Runova akan mengunduh " + engine.image + ", membuat volume persisten, dan menjalankan satu engine bersama di jaringan Docker."),
+        submit: "Setup engine",
+        onSubmit: async () => {
+          engineState.setup = await api.post("/api/server/database-engines", { engine: engine.id });
+          paint();
+        },
+      });
+    }
+    function action(engine) {
+      if (!engine.ready) return h("button", { class: "btn sm", type: "button", disabled: setup.state === "running",
+        onclick: () => setupEngine(engine) }, setup.state === "running" && setup.engine === engine.id ? "Menyiapkan…" : "Setup");
+      const allowed = settings.docker_databases?.[engine.id] === true;
+      const sw = h("button", { class: "sw", type: "button", role: "switch", "aria-label": "Izinkan database " + engine.name,
+        disabled: setup.state === "running" && setup.engine === engine.id,
+        "aria-checked": String(allowed), onclick: () => save(sw, { docker_databases: { ...settings.docker_databases, [engine.id]: !allowed } }, "Izin database disimpan") });
+      return h("span", { class: "engine-action" }, sw);
+    }
     return h("section", { class: "card rtcard" },
-      h("header", {}, h("div", {}, h("h3", {}, "Katalog database"), h("p", {}, "Izin pembuatan berlaku untuk database baru."))),
-      h("div", { class: "bd rt" },
-        item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
-        item(pgLogo(), "PostgreSQL Docker", "postgres:18-bookworm", h("a", { class: "btn sm", href: "#/server/migration" }, "Salin database")),
-        item(icon("database"), "MariaDB", "Provisioning belum tersedia", null),
-        item(icon("database"), "MySQL", "Provisioning belum tersedia", null)));
+      h("header", {}, h("div", {}, h("h3", {}, "Katalog database"), h("p", {}, "Setup engine Docker, lalu nyalakan izin pembuatan database."))),
+      h("div", { class: "bd" },
+        setup.error ? h("p", { class: "err", role: "alert" }, setup.error) : null,
+        h("div", { class: "rt engine-catalog" },
+          item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
+          engines.map(engine => item(engine.id === "postgres-docker" ? pgLogo() : icon("database"), engine.name, engine.image.replace("docker.io/library/", ""), action(engine))),
+        )));
   }
 
   // Fails while Docker is down, which this page has to show.
@@ -396,6 +420,7 @@ export async function renderServer(root, { section = "" } = {}) {
       section === "integrations" ? telegram.reload() : null,
       section === "" ? loadUpdate() : null,
       section === "database" ? loadDBX() : null,
+      section === "database" ? api.get("/api/server/database-engines").then(result => { engineState = result; }) : null,
     ]);
     sub.textContent = `${st.host.hostname} · ${st.host.os} · ${st.host.arch}`;
     const focus = document.activeElement;

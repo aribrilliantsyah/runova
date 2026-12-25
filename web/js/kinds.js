@@ -50,6 +50,10 @@ export function kindLogo(kind, language) {
 }
 
 export const pgLogo = () => h("img", { src: LOGOS.postgres, alt: "" });
+export const databaseLabel = engine => ({
+  "postgres-docker": "PostgreSQL Docker", mariadb: "MariaDB", mysql: "MySQL",
+})[engine] || "PostgreSQL host";
+export const databaseLogo = engine => engine === "mariadb" || engine === "mysql" ? icon("database") : pgLogo();
 
 export function runtimeLabel(app) {
   if (app.kind === "jar") return `Java ${app.java_version ?? ""}`.trim();

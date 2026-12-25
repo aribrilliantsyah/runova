@@ -9,7 +9,7 @@ import { kindLogo } from "/assets/js/kinds.js";
  * over the limit is refused here, before any byte is sent. onDone(result) gets the
  * server's {id, report, allowed_java}; onClear() runs when the file is dropped again.
  */
-export function uploader({ limitMB, onDone, onClear }) {
+export function uploader({ limitMB, onDone, onClear, compact = false }) {
   let result = null;
   let job = null;
   const box = h("div", { class: "upl" });
@@ -24,11 +24,13 @@ export function uploader({ limitMB, onDone, onClear }) {
   function idle() {
     const drop = h(
       "label",
-      { class: "drop", for: "upload-file" },
+      { class: compact ? "drop compact" : "drop", for: "upload-file" },
       h("span", { class: "ic" }, icon("upload")),
-      h("b", {}, "Tarik file ke sini atau klik untuk memilih"),
-      h("small", {}, `Maksimal ${limitMB} MB. Server: linux/amd64.`),
-      h("div", { class: "accept" }, h("span", { class: "chip" }, icon("coffee"), ".jar"), h("span", { class: "chip" }, icon("binary"), "Binary Linux"), h("span", { class: "chip" }, icon("file-archive"), ".tar.gz berisi binary")),
+      compact
+        ? [h("span", { class: "upload-description" }, h("b", {}, "File hasil build"), h("small", {}, `JAR, binary Linux amd64, atau tar.gz. Maksimal ${limitMB} MB.`)), h("span", { class: "btn" }, "Pilih file")]
+        : [h("b", {}, "Tarik file ke sini atau klik untuk memilih"),
+          h("small", {}, `Maksimal ${limitMB} MB. Server: linux/amd64.`),
+          h("div", { class: "accept" }, h("span", { class: "chip" }, icon("coffee"), ".jar"), h("span", { class: "chip" }, icon("binary"), "Binary Linux"), h("span", { class: "chip" }, icon("file-archive"), ".tar.gz berisi binary"))],
     );
     for (const ev of ["dragenter", "dragover"]) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); });
     for (const ev of ["dragleave", "drop"]) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); });

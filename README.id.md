@@ -26,7 +26,7 @@
 - **Unggah hasil build, langsung jalan.** Taruh file `.jar` (Java, Kotlin, Scala, …) atau binary Linux (Go, Rust, C++, .NET, …). Runova membaca filenya, memilih runtime yang pas, lalu menjalankannya. Tanpa source code, tanpa proses build.
 - **Atau deploy Docker image.** Sebut image dari registry (publik, atau privat dengan login tersimpan), dan Runova mengunci digest-nya lalu menjalankannya dengan isolasi, kuota, deploy tanpa jeda, dan rollback yang sama. Admin memilih registry mana yang diizinkan.
 - **Domain sendiri, HTTPS sudah termasuk.** Beri aplikasi alamat seperti `billing.perusahaan.co.id`, atau biarkan tim memilih nama di bawah domain yang Anda daftarkan sekali. Sertifikat diurus otomatis.
-- **Proyek dan Canvas.** Beri nama proyek, lalu tambah PostgreSQL atau deploy aplikasi melalui langkah Sumber, Konfigurasi, dan Tinjau. Buka Canvas dari proyek atau dari detail aplikasi anggota proyek. Aplikasi dan database yang belum punya proyek tersedia di halaman masing-masing. Jika admin mengaktifkan DBX, kamu bisa membuka sesi DBX untuk database milikmu dari Canvas.
+- **Deploy aplikasi.** Pilih file hasil build atau Docker image, periksa konfigurasi, lalu jalankan dari ringkasan deploy.
 - **Authenticator (2FA).** Aktifkan dari menu akun, pindai kode QR, lalu masukkan kode enam digit. Jika kehilangan akses ke Authenticator, operator server bisa menjalankan `sudo -u runova runova admin reset-2fa USERNAME`. Reset mengakhiri sesi dan mencabut key MCP akun tersebut.
 - **Database untuk setiap pengguna.** PostgreSQL ikut terpasang. Tiap pengguna membuat database di panel, dan data koneksinya terisi sendiri ke aplikasi.
 - **File dan query dari browser.** Lihat, unggah, dan unduh file aplikasi, intip isi tabel, dan jalankan SQL tanpa memasang apa pun.
@@ -138,7 +138,7 @@ Membuka firewall di penyedia cloud, mengatur DNS, menaruh Runova di belakang ngi
 
 Dari **Server → Migrasi**, cari berdasarkan database atau pemilik, lalu klik **Migrasi** pada satu baris atau **Migrasi terpilih** untuk sampai 25 database. Runova menyalin antrean satu per satu ke volume terpisah di PostgreSQL 18 Docker. Setelah verifikasi, container dihentikan dan nama container serta volume ditampilkan. Operator dapat menyalakannya kembali dengan `docker start NAMA_CONTAINER` dan memeriksanya dengan `docker exec -it NAMA_CONTAINER psql -U runova_copy -d NAMA_DATABASE`.
 
-Gunakan **Server → Database** untuk memberi atau mencabut izin pembuatan PostgreSQL baru. Database yang sudah ada tetap dapat dikelola. Gunakan **Server → Katalog runtime** untuk mengatur versi Java, binary Linux, dan deploy Docker image. Daftar proyek bisa dibuka melalui **Aplikasi → Proyek**.
+Gunakan **Server → Database → Setup** pada PostgreSQL Docker, MariaDB, atau MySQL untuk memasang engine. Setelah siap, nyalakan sakelarnya agar pengguna bisa membuat database. Setiap engine memakai satu container dan satu volume persisten. Database di semua engine berbagi kuota pengguna. Pilih engine saat membuat database dan pilih database tersebut saat deploy. Untuk klien eksternal, gunakan detail koneksi atau SSH tunnel. DBX dan backup bawaan panel saat ini tersedia untuk PostgreSQL host.
 
 Salinan mengambil snapshot per database. Role dan grant cluster, perubahan sesudah snapshot dimulai, serta konfigurasi Runova tidak ikut disalin. Database sumber tetap melayani aplikasi. Pengalihan koneksi produksi memerlukan jadwal terpisah.
 

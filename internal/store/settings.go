@@ -57,7 +57,8 @@ type Settings struct {
 	DBXEnabled bool   `json:"dbx_enabled"`
 	DBXDomain  string `json:"dbx_domain"`
 	// PostgreSQLCreateDisabled blocks new databases while preserving access to existing ones.
-	PostgreSQLCreateDisabled bool `json:"postgresql_create_disabled"`
+	PostgreSQLCreateDisabled bool            `json:"postgresql_create_disabled"`
+	DockerDatabases          map[string]bool `json:"docker_databases"`
 }
 
 func defaultSettings() Settings {
