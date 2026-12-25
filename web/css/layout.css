@@ -68,7 +68,6 @@
 .route-skeleton{opacity:0;animation:route-wait 0s .09s forwards}
 @keyframes route-wait{to{opacity:1}}
 .route-skeleton .ph .skel{width:132px;height:17px;margin-block:5px}
-.route-skeleton .pb{max-width:860px}
 .route-skeleton .card{padding:16px;display:grid;gap:12px}
 .route-skeleton .card .skel:first-child{width:28%}
 .route-skeleton .card .skel:last-child{width:74%}

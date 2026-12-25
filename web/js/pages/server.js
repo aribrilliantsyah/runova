@@ -448,7 +448,7 @@ export function renderServer(root, { section = "" } = {}) {
     settings = await api.get("/api/settings");
     await refreshStatus();
   };
-  view.append(h("div", { class: "route-skeleton section-skeleton", role: "status" },
+  view.append(h("div", { class: "route-skeleton", role: "status" },
     h("span", { class: "sr" }, "Memuat setelan…"),
     h("div", { class: "card", "aria-hidden": "true" }, h("span", { class: "skel" }), h("span", { class: "skel" }))));
   let stop;

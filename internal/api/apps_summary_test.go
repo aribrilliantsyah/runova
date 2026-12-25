@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,5 +95,18 @@ func TestAppLanguageInSummaryAndDetail(t *testing.T) {
 	c.do("GET", appPath(goApp, ""), nil).into(t, &detail)
 	if detail.Deployment.Report.Language != "go" {
 		t.Errorf("detail report language = %q, want go", detail.Deployment.Report.Language)
+	}
+
+	// A first deploy that failed has no active version, but the file still has a language.
+	// A second user: budi is at the app quota.
+	e.addUser("sari", "sari-password-1", "user")
+	c = e.login("sari", "sari-password-1")
+	e.engine.StartErr = errors.New("boom")
+	broken, _ := c.createAppFrom("broken", append(staticELF(), "\xff Go buildinf:"...))
+	c.waitStatus(broken, "failed")
+	var after listSummary
+	c.do("GET", "/api/apps", nil).into(t, &after)
+	if got := after.Summary[strconv.FormatInt(broken, 10)].Language; got != "go" {
+		t.Errorf("summary language after failed deploy = %q, want go", got)
 	}
 }

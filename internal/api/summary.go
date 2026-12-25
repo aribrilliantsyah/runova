@@ -17,7 +17,8 @@ type appSummary struct {
 	Domains    []domainBrief `json:"domains"`
 	Version    int           `json:"version"`
 	DeployedAt int64         `json:"deployed_at"`
-	// Language is that of the active deployment's artifact; "" when unknown.
+	// Language is that of the active deployment's artifact, or of the newest one
+	// while none is active; "" when unknown.
 	Language string `json:"language"`
 }
 
@@ -38,7 +39,16 @@ func (s *server) summaries(ctx context.Context, list []store.App) (map[int64]app
 		}
 	}
 	for _, a := range list {
+		sum := out[a.ID]
 		if a.CurrentDeploymentID == nil {
+			all, err := s.store.Deployments(ctx, a.ID)
+			if err != nil {
+				return nil, err
+			}
+			if len(all) > 0 {
+				sum.Language = all[0].Report.Language
+				out[a.ID] = sum
+			}
 			continue
 		}
 		d, err := s.store.Deployment(ctx, *a.CurrentDeploymentID)
@@ -48,7 +58,6 @@ func (s *server) summaries(ctx context.Context, list []store.App) (map[int64]app
 		if err != nil {
 			return nil, err
 		}
-		sum := out[a.ID]
 		sum.Version = d.Number
 		sum.DeployedAt = max(d.FinishedAt, d.CreatedAt)
 		sum.Language = d.Report.Language

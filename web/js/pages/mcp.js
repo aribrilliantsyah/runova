@@ -7,7 +7,7 @@ const path = "/api/me/mcp-keys";
 
 export async function renderMCP(root) {
   let security = {};
-  const body = h("div", { class: "pb mcp-page" });
+  const body = h("div", { class: "pb" });
   const list = h("div", { class: "bd" });
   const create = h("button", { type: "button", class: "btn pri", disabled: true, onclick: createKey }, icon("plus"), "Buat key");
   const endpoint = location.origin + "/mcp";

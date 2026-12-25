@@ -3,7 +3,7 @@ import { h, icon, poll, fill } from "/assets/js/dom.js";
 import { ctx } from "/assets/js/ctx.js";
 import { emptyState } from "/assets/js/components/list.js";
 import * as session from "/assets/js/session.js";
-import { kindLogo, runtimeLabel, runtimeSub, artifactName } from "/assets/js/kinds.js";
+import { kindLogo, runtimeSub, artifactName } from "/assets/js/kinds.js";
 import { appState } from "/assets/js/components/deploytrace.js";
 import { ipHost } from "/assets/js/components/iphost.js";
 import { renderGeneral } from "/assets/js/pages/app/general.js";
@@ -112,7 +112,8 @@ export async function renderApp(root, params) {
     if (!root.isConnected) return;
     const { app, deployment, owner } = page.state;
     const st = appState(page.state);
-    const language = deployment?.report?.language;
+    // A first deploy that failed has no active deployment; its file still tells the language.
+    const language = (deployment || page.state.latest)?.report?.language;
     logoBox.replaceChildren(kindLogo(app.kind, language));
     const busyOther = page.state.busy && !st.live;
     fill(title, app.name, " ", h("span", { class: `chip ${st.cls}`, id: "appstatus" }, h("span", { class: `dot ${st.cls}` }), busyOther ? "Sedang diproses" : st.label), app.disk_level === "full" ? h("a", { class: "chip err", id: "diskfull", href: page.path("files"), title: "Deploy baru ditolak sampai ada file yang dihapus atau ukuran disk dinaikkan" }, "Disk penuh") : null);
@@ -128,7 +129,7 @@ export async function renderApp(root, params) {
         st.deployment ? h("a", { class: "btn sm ghost", href: page.path(`deployments/${st.deployment.id}`) }, st.live ? "Lihat progres" : "Lihat detail", icon("arrow-right")) : null,
       );
     }
-    subline.textContent = deployment ? `v${deployment.number} · ${artifactName(deployment)} · ${runtimeSub(app, language)}` : `${runtimeLabel(app)} · belum ada deployment aktif`;
+    subline.textContent = deployment ? `v${deployment.number} · ${artifactName(deployment)} · ${runtimeSub(app, language)}` : `${runtimeSub(app, language)} · belum ada deployment aktif`;
     if (!page.mine) subline.textContent += ` · milik ${owner}`;
     const ip = ipHost(info);
     fill(links,

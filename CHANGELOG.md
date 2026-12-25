@@ -4,6 +4,16 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.8.1] - 2026-12-25
+
+### Changed
+- Pages use the full width of the window; dashboard cards in one row have the same height.
+- Inputs, buttons and cards are white on a slightly darker background in light mode, and one step lighter than the background in dark mode. Hovering an app card no longer blends it into the page.
+- On an app's page, the title, status line, address and tabs line up with the content below.
+
+### Fixed
+- An app whose first deploy failed shows its language icon.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

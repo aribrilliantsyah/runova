@@ -4,6 +4,16 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.8.1] - 2026-12-25
+
+### Diubah
+- Halaman memakai seluruh lebar jendela; kartu dashboard dalam satu baris sama tinggi.
+- Di mode terang, input, tombol, dan kartu berwarna putih di atas latar yang sedikit lebih gelap; di mode gelap satu tingkat lebih terang dari latar. Kartu aplikasi tidak lagi menyatu dengan latar saat disorot.
+- Di halaman aplikasi, judul, baris status, alamat, dan tab sejajar dengan konten di bawahnya.
+
+### Diperbaiki
+- Aplikasi yang deploy pertamanya gagal tetap menampilkan ikon bahasanya.
+
 ## [0.8.0] - 2026-12-25
 
 ### Ditambahkan

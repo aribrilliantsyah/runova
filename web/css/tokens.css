@@ -1,6 +1,6 @@
 /* Runova design tokens. Shared colors and materials for the panel and its window chrome. */
 :root{
-  --canvas:#faf9f5; --panel:#fff; --raised:#faf9f5; --hover:#efede7; --line:#e4e1d9; --line-2:#d0cbc1;
+  --canvas:#f4f2ec; --panel:#fff; --field:#fff; --raised:#faf9f5; --hover:#eae7df; --line:#e4e1d9; --line-2:#d0cbc1;
   --text:#24231f; --muted:#5f5c54; --faint:#6b675e;
   --accent:#34322e; --accent-h:#1a1917; --on-accent:#faf9f5; --accent-soft:#efece3;
   --selection:rgb(150 128 84 / .15);
@@ -15,7 +15,7 @@
   color-scheme:light;
 }
 :root[data-theme=dark]{
-  --canvas:#100f0e; --panel:#1a1917; --raised:#211f1d; --hover:#302e29; --line:#37352f; --line-2:#4c4942;
+  --canvas:#100f0e; --panel:#1a1917; --field:#262421; --raised:#211f1d; --hover:#302e29; --line:#37352f; --line-2:#4c4942;
   --text:#faf9f5; --muted:#c2bdb3; --faint:#a9a398;
   --accent:#eae3d2; --accent-h:#faf9f5; --on-accent:#1a1917; --accent-soft:#363228;
   --selection:rgb(244 231 201 / .14);
