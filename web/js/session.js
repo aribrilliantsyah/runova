@@ -137,6 +137,7 @@ export function accountMenu(anchor, { onLogout }) {
     item("", "key-round", "Ganti password", changePasswordDialog),
     item("", "lock", "Authenticator (2FA)", authenticatorDialog),
     item("", "container", "Registry", () => { location.hash = "#/account"; }),
+    item("", "key-round", "Key MCP", () => { location.hash = "#/mcp"; }),
     item("", "bell", "Notifikasi Telegram", () => { location.hash = "#/telegram"; }),
     h("button", { class: "item", type: "button", role: "menuitemcheckbox", "aria-checked": String(isDark()), onclick: () => { toggleTheme(); sw.setAttribute("aria-checked", String(isDark())); } }, icon(isDark() ? "sun" : "moon"), "Mode gelap", h("span", { class: "spacer" }), sw),
     h("div", { class: "sep" }),

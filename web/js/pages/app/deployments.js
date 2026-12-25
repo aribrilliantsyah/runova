@@ -5,6 +5,7 @@ import { logView, fromServer } from "/assets/js/components/logview.js";
 import { timeline, problemCard, deployChip, currentStep, FOLLOW_KEY } from "/assets/js/components/deploytrace.js";
 import { toast } from "/assets/js/toast.js";
 import { artifactName } from "/assets/js/kinds.js";
+import { mobileFeed, phoneList, PHONE_PAGE_SIZE } from "/assets/js/components/mobile-feed.js";
 
 const HEADS = ["Versi", "Status", "Artefak", "Runtime", "Oleh", "Waktu", ""];
 const LIVE_MS = 1500;
@@ -16,6 +17,13 @@ export function renderDeployments(page) {
   let openId = page.sub ? Number(page.sub) : null;
   let detail = null; // {id, view, timer}
   let disposed = false; // a load that finishes after the tab closed must not paint or navigate
+  const phone = phoneList();
+  const cards = h("ul", { class: "mobile-records", "aria-label": "Riwayat deployment" });
+  let visible = PHONE_PAGE_SIZE;
+  const feed = mobileFeed(items => {
+    visible += items.length;
+    cards.append(...items.map(deploymentCard));
+  });
 
   const runtime = (d) => (d.java_version ? `Java ${d.java_version}` : page.app.kind === "image" ? "Image Docker" : page.app.kind === "static" ? "Binary statis" : "Binary glibc");
   const who = (d) => (d.created_by === page.me.id ? page.me.username : d.created_by === page.app.user_id ? page.state.owner : "admin");
@@ -43,8 +51,17 @@ export function renderDeployments(page) {
 
   function renderList() {
     closeDetail();
+    feed.reset();
     if (!list.length) {
       fill(node, h("div", { class: "empty" }, h("b", {}, "Belum ada deployment"), h("span", {}, "Unggah versi baru dari tab Umum untuk membuat deployment pertama.")));
+      return;
+    }
+    if (phone.matches) {
+      const chunk = (offset, limit) => ({ items: list.slice(offset, offset + limit), total: list.length, offset, limit });
+      const first = chunk(0, visible);
+      cards.replaceChildren(...first.items.map(deploymentCard));
+      fill(node, cards, feed.el);
+      feed.reset(first, offset => chunk(offset, PHONE_PAGE_SIZE));
       return;
     }
     const body = list.map((d) => {
@@ -60,6 +77,17 @@ export function renderDeployments(page) {
       ], { "data-dep": d.id });
     });
     fill(node, h("section", { class: "card" }, h("table", { class: "t deps" }, h("thead", {}, h("tr", {}, HEADS.map((t, i) => h("th", { class: i >= 5 ? "num" : "" }, t)))), h("tbody", {}, body))));
+  }
+
+  function deploymentCard(d) {
+    return h("li", { class: "mobile-record", "data-dep": d.id },
+      h("header", {}, h("div", { class: "record-name" }, h("b", {}, `Versi ${d.number}`),
+        h("small", {}, fmtDateTime(d.created_at) + " · " + who(d))),
+        deployChip(d, page.app.current_deployment_id)),
+      h("div", { class: "record-caption" }, h("span", { class: "mono" }, artifactName(d)),
+        h("small", {}, runtime(d)),
+        d.status === "failed" && d.problem?.title ? h("p", { class: "errtext" }, d.problem.title) : null),
+      h("footer", {}, action(d)));
   }
 
   function closeDetail() {
@@ -91,6 +119,7 @@ export function renderDeployments(page) {
   }
 
   async function renderDetail(id) {
+    feed.reset();
     const d = list.find((x) => x.id === id);
     if (d) followed(d);
     if (!d) {
@@ -157,6 +186,8 @@ export function renderDeployments(page) {
     list = got;
     render();
   }
+  const resize = () => { if (!openId) renderList(); };
+  phone.addEventListener("change", resize);
   load().catch((e) => toast(e.message, "err"));
   return {
     node,
@@ -169,6 +200,8 @@ export function renderDeployments(page) {
     },
     cleanup() {
       disposed = true;
+      phone.removeEventListener("change", resize);
+      feed.reset();
       closeDetail();
     },
   };

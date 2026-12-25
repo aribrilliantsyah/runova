@@ -31,10 +31,18 @@ try {
       ready = true;
       return route.fulfill({ status: 202, json: { state: "running", engine: setupEngine } });
     }
-    return route.fulfill({ json: { engines: [{ id: "mariadb", name: "MariaDB", image: "docker.io/library/mariadb:11.4", ready }], setup: {} } });
+    return route.fulfill({ json: { engines: [
+      { id: "mariadb", name: "MariaDB", image: "docker.io/library/mariadb:11.4", ready },
+      { id: "mysql", name: "MySQL", image: "docker.io/library/mysql:8.4", ready: false },
+    ], setup: {} } });
   });
   await page.reload();
-  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  const catalog = page.locator(".engine-catalog");
+  for (const name of ["MariaDB", "MySQL"]) {
+    const mark = catalog.locator(".rtitem").filter({ hasText: name }).locator("img");
+    check(await mark.evaluate(async el => { await el.decode(); return el.naturalWidth > 0; }), `${name} logo loads`);
+  }
+  await catalog.locator(".rtitem").filter({ hasText: "MariaDB" }).getByRole("button", { name: "Setup", exact: true }).click();
   await page.getByRole("button", { name: "Setup engine", exact: true }).click();
   await page.getByRole("button", { name: "Menyiapkan…", exact: true }).waitFor();
   check(setupEngine === "mariadb", "setup starts the selected engine");

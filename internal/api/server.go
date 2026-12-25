@@ -155,13 +155,18 @@ func (s *server) serverStatus(w http.ResponseWriter, r *http.Request) {
 	out.Host.CPUs = runtime.NumCPU()
 	out.Host.MemTotalMB, out.Host.MemUsedMB = memInfoMB()
 	out.Host.LoadAvg = loadAvg()
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(s.dataDir, &fs); err == nil {
-		total := int64(fs.Blocks) * int64(fs.Bsize) >> 20
-		free := int64(fs.Bfree) * int64(fs.Bsize) >> 20
-		out.Host.DiskTotalMB, out.Host.DiskUsedMB = int(total), int(total-free)
-	}
+	out.Host.DiskTotalMB, out.Host.DiskUsedMB = diskInfoMB(s.dataDir)
 	writeJSON(w, http.StatusOK, out)
+}
+
+func diskInfoMB(dir string) (total, used int) {
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(dir, &fs); err != nil {
+		return 0, 0
+	}
+	total = int(int64(fs.Blocks) * int64(fs.Bsize) >> 20)
+	free := int(int64(fs.Bfree) * int64(fs.Bsize) >> 20)
+	return total, total - free
 }
 
 // osName is PRETTY_NAME from os-release, or the OS name when unreadable.

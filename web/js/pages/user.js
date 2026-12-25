@@ -33,6 +33,7 @@ export async function renderUser(root, params) {
   }
 
   function paint() {
+    if (!root.isConnected) return;
     const { user: u, apps, summary, databases, pg_down: pgDown } = data;
     const name = u.display_name || u.username;
     ctx.shell.setCrumb([["users", "Pengguna", "/users"], ["user", u.username, `/users/${u.id}`]]);

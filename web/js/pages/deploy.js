@@ -132,6 +132,9 @@ async function deployForm(pending) {
     srcBtn("src-file", "file", kindLogo("jar"), "File hasil build", "JAR atau binary Linux"),
     imageOn ? srcBtn("src-image", "image", kindLogo("image"), "Image Docker", "Image dari registry") : null);
   const sourceBody = h("div", { class: "deploy-source-body" });
+  const helpTitle = h("h3", { id: "deploy-help-title" });
+  const helpBody = h("div", { class: "dhelp-copy" });
+  const help = h("aside", { class: "drail dhelp", "aria-labelledby": helpTitle.id }, helpTitle, helpBody);
   function setSource(next) {
     if (next === source) return;
     current().discard();
@@ -145,13 +148,21 @@ async function deployForm(pending) {
   function paintSource() {
     sourceBody.replaceChildren(current().node);
     for (const b of srcSw.children) b.setAttribute("aria-pressed", String(b.id === `src-${source}`));
+    helpTitle.textContent = source === "image" ? "Menyiapkan image Docker" : "Menyiapkan file build";
+    fill(helpBody, source === "image" ? [
+      h("p", {}, "Masukkan nama dan tag image, misalnya ", h("code", { class: "mono" }, "ghcr.io/tim/aplikasi:1.0"), "."),
+      h("p", {}, "Untuk image privat, pilih kredensial registry yang punya izin menarik image."),
+    ] : [
+      h("p", {}, "Unggah JAR yang bisa dijalankan, atau binary yang dikompilasi untuk Linux amd64. Binary dengan file pendukung bisa dikemas sebagai .tar.gz."),
+      h("p", {}, "Runova memeriksa file dan menyarankan runtime serta port awal."),
+    ], h("p", {}, "Nama aplikasi, alamat, dan database bisa diatur pada langkah Konfigurasi."));
   }
   uploadSec.append(h("header", {}, h("h3", {}, "Sumber aplikasi")), h("div", { class: "bd" }, imageOn ? srcSw : null, sourceBody));
   const review = h("div", { class: "dreview", hidden: true });
   const steps = h("ol", { class: "deploy-steps", "aria-label": "Langkah deploy" },
     ["Sumber", "Konfigurasi"].map((label, index) => h("li", {}, h("span", {}, index + 1), label)));
   const rail = h("aside", { class: "drail", "aria-label": "Ringkasan deploy", hidden: true }, h("h3", {}, "Ringkasan deploy"), sumBox, missing, submitErr, deployBtn, h("a", { class: "btn ghost dcancel", href: back }, "Batal"));
-  const page = h("div", { id: "v-new", class: "dpage" }, h("div", { class: "dcol" }, steps, uploadSec, review), rail);
+  const page = h("div", { id: "v-new", class: "dpage" }, steps, h("div", { class: "dcol" }, uploadSec, review), help, rail);
   pending.replaceWith(h("section", {}, intro, page));
   paintSource();
 
@@ -309,6 +320,7 @@ async function deployForm(pending) {
     introHint.textContent = has ? "Periksa konfigurasi sebelum menjalankan aplikasi." : imageOn ? "Unggah hasil build atau gunakan image Docker." : "Unggah JAR atau binary Linux.";
     srcSw.hidden = has;
     review.hidden = rail.hidden = !has;
+    help.hidden = has;
     shell.mbar.deploy.style.setProperty("display", has ? "" : "none");
     if (!has) {
       env = pick = null;

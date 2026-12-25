@@ -144,14 +144,9 @@ Salinan mengambil snapshot per database. Role dan grant cluster, perubahan sesud
 
 ## Hubungkan klien MCP
 
-Di server Runova, buat satu koneksi per klien. Ganti `budi` dengan username Runova pemilik aplikasi.
+Buka **menu akun → Key MCP → Buat key**. Masukkan password dan kode Authenticator baru jika 2FA aktif. Simpan key saat ditampilkan ke penyimpanan rahasia klien. Pilih transport **Streamable HTTP**, gunakan URL HTTPS panel dengan path `/mcp`, dan kirim key sebagai header `Authorization: Bearer <key>`.
 
-```sh
-sudo -u runova runova mcp create budi laptop
-sudo -u runova runova mcp list budi
-```
-
-Perintah pertama menampilkan key satu kali. Simpan di penyimpanan rahasia klien. Pilih transport **Streamable HTTP**, gunakan URL HTTPS panel dengan path `/mcp`, dan kirim key sebagai header `Authorization: Bearer <key>`. Untuk Codex, simpan key di variabel lingkungan `RUNOVA_MCP_KEY` dan tambahkan konfigurasi ini ke `config.toml`.
+Untuk Codex, simpan key di variabel lingkungan `RUNOVA_MCP_KEY` dan tambahkan konfigurasi ini ke `config.toml`.
 
 ```toml
 [mcp_servers.runova]
@@ -159,7 +154,7 @@ url = "https://panel.example.com/mcp"
 bearer_token_env_var = "RUNOVA_MCP_KEY"
 ```
 
-Tool `get_workspace` membaca inventaris aplikasi dan database milik pengguna. Field `database_id` menghubungkan aplikasi ke database. Key berlaku 90 hari. Perubahan password dan penghapusan akun membatalkan key pengguna. Untuk memutus satu koneksi, jalankan `sudo -u runova runova mcp revoke budi laptop`.
+Tool `get_workspace` membaca inventaris aplikasi dan database milik pengguna. Field `database_id` menghubungkan aplikasi ke database. Key berlaku 90 hari. Pengguna bisa melihat dan mencabut key di panel. Operator server juga bisa memakai `sudo -u runova runova mcp create USER CLIENT`, `sudo -u runova runova mcp list USER`, atau `sudo -u runova runova mcp revoke USER CLIENT`. Perubahan password dan penghapusan akun membatalkan key pengguna.
 
 ## Perbarui
 
@@ -190,5 +185,5 @@ Runova dirilis dengan [Apache License 2.0](LICENSE); lihat juga [`NOTICE`](NOTIC
 
 - Ikon UI: [Lucide](https://lucide.dev), lisensi ISC.
 - Logo bahasa pemrograman: [Devicon](https://devicon.dev), lisensi MIT. Merek dagang milik pemiliknya masing-masing.
-- Font: [IBM Plex Sans dan IBM Plex Mono](https://www.ibm.com/plex/), SIL Open Font License.
+- Font: [Inter](https://rsms.me/inter/) dan [IBM Plex Mono](https://www.ibm.com/plex/), SIL Open Font License.
 - Logo Runova: roket yang meluncur dengan jendela berupa slot rak server, digambar khusus untuk proyek ini. Master dan variannya di `docs/brand/`; ikon app (`runova-app-icon.svg`, PNG 1024 px) menaruhnya di tile squircle gelap gaya macOS.

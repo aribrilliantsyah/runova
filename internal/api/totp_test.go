@@ -50,6 +50,19 @@ func TestAuthenticatorEnrollmentAndReplay(t *testing.T) {
 	if got := old.do("GET", "/api/me", nil); got.status != http.StatusUnauthorized {
 		t.Fatal("old session survived")
 	}
+	key := map[string]string{"name": "laptop", "password": adminPassword}
+	if got := current.do("POST", "/api/me/mcp-keys", key); got.status != http.StatusBadRequest {
+		t.Fatal("key issued without the authenticator code")
+	}
+	key["code"] = code()
+	if got := current.do("POST", "/api/me/mcp-keys", key); got.status != http.StatusBadRequest {
+		t.Fatal("key issued with a reused authenticator code")
+	}
+	e.clock.advance(30 * time.Second)
+	key["code"] = code()
+	if got := current.do("POST", "/api/me/mcp-keys", key); got.status != http.StatusCreated {
+		t.Fatalf("key creation: %d", got.status)
+	}
 	login := map[string]string{"username": "admin", "password": adminPassword}
 	if got := e.client().do("POST", "/api/login", login); got.status != http.StatusPreconditionRequired {
 		t.Fatal("missing code accepted")

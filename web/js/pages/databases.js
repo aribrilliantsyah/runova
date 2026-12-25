@@ -180,7 +180,10 @@ export async function renderDatabases(root) {
           },
         }),
       );
-      return h("tr", {}, h("td", {}, fmtDateTime(b.at)), h("td", {}, b.manual ? h("span", { class: "chip" }, "manual") : h("span", { class: "muted" }, "otomatis")), h("td", { class: "num" }, fmtBytes(b.size_bytes)), h("td", { class: "num nowrap" }, dl, " ", restore));
+      return h("tr", {}, h("td", {}, fmtDateTime(b.at)),
+        h("td", { "data-label": "Jenis" }, b.manual ? h("span", { class: "chip" }, "Manual") : h("span", { class: "muted" }, "Otomatis")),
+        h("td", { "data-label": "Ukuran", class: "num" }, fmtBytes(b.size_bytes)),
+        h("td", { "data-label": "", class: "num nowrap" }, h("span", { class: "rowacts" }, dl, restore)));
     });
     const exportBtn = h("a", { class: "btn sm", id: "exportBtn", href: `/api/databases/${d.id}/export`, download: "", "aria-disabled": data.pg_down ? "true" : null, title: "Unduh dump baru (pg_dump -Fc) dari isi database saat ini" }, icon("arrow-down-to-line"), "Export");
     if (data.pg_down) exportBtn.addEventListener("click", (e) => e.preventDefault());

@@ -42,6 +42,7 @@ export async function renderApp(root, params) {
     root.append(h("section", { id: "v-noapp" }, h("div", { class: "pb" }, emptyState("circle-alert", e.status === 404 ? "Aplikasi tidak ditemukan" : "Aplikasi tidak bisa dimuat", e.status === 404 ? "Aplikasi ini tidak ada atau bukan milikmu." : e.message, h("a", { class: "btn", href: "#/apps" }, icon("arrow-left"), "Kembali ke Aplikasi")))));
     return null;
   }
+  if (!root.isConnected) return;
 
   // page is what the tabs share: the latest detail, a few samples of usage, and helpers.
   const page = {
@@ -60,6 +61,7 @@ export async function renderApp(root, params) {
     path: (tab) => `#/apps/${id}${tab ? `/${tab}` : ""}`,
     async reload() {
       this.state = await api.get(`/api/apps/${id}`);
+      if (!root.isConnected) return;
       sample();
       paintHeader();
       current?.update?.();
@@ -107,6 +109,7 @@ export async function renderApp(root, params) {
 
   let domainsCache = [];
   function paintHeader() {
+    if (!root.isConnected) return;
     const { app, deployment, owner } = page.state;
     const st = appState(page.state);
     const language = deployment?.report?.language;
@@ -166,6 +169,7 @@ export async function renderApp(root, params) {
     panel.replaceChildren();
     panel.id = `t-${key}`;
     current = render(page);
+    current.node.classList.add("tab-enter");
     panel.append(current.node);
     document.title = `${entry[2]} · ${page.app.name} · Runova`;
   }

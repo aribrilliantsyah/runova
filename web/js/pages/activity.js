@@ -6,6 +6,7 @@ import { dataTable, pager, searchBox, chips, emptyState, skeletonRows } from "/a
 import { histogram } from "/assets/js/components/histogram.js";
 import { rangeControl, timeWindow, toLocalInput } from "/assets/js/components/timerange.js";
 import { readState, writeState } from "/assets/js/components/hashstate.js";
+import { mobileFeed, phoneList, PHONE_PAGE_SIZE } from "/assets/js/components/mobile-feed.js";
 import { tokens, toggle, without, has, words, fieldWords } from "/assets/js/components/query.js";
 
 // action → [icon, short name, sentence]; the target is the app, user, database or file name.
@@ -18,6 +19,8 @@ const ACTIONS = {
   "user.delete": ["trash-2", "Pengguna dihapus", () => "Pengguna dihapus"],
   "quota.update": ["sliders-horizontal", "Kuota diubah", (a) => `Kuota diubah${detail(a)}`],
   "password.change": ["key-round", "Password", (a) => (a.detail === "reset by admin" ? "Password direset admin" : "Password diganti")],
+  "mcp.key.create": ["key-round", "Key MCP dibuat", (a) => a.target],
+  "mcp.key.revoke": ["key-round", "Key MCP dicabut", (a) => a.target],
   "settings.update": ["server", "Setelan server", () => "Setelan server diubah"],
   upload: ["upload", "Unggah", (a) => `Unggah ${a.detail || ""}`.trim()],
   "app.create": ["package", "Aplikasi dibuat", () => "Aplikasi dibuat"],
@@ -199,6 +202,14 @@ export async function renderActivity(root) {
   const table = dataTable({ columns, label: "Daftar aktivitas", id: "actrows", cls: "actt", rowAttrs: (a) => ({ "data-id": a.id, class: "act-row" }) });
   const pg = pager({ onPage: (off) => set({ page: String(Math.floor(off / Number(st.size)) + 1) }), onSize: (n) => set({ size: String(n) }), unit: "event" });
   const listBox = h("div", { class: "lbody" }, table.el);
+  const phone = phoneList();
+  const cards = h("ul", { class: "mobile-records", "aria-label": "Daftar aktivitas" });
+  let readingOlder = false;
+  const feed = mobileFeed(items => {
+    readingOlder = true;
+    cards.append(...items.map(activityCard));
+    paintStatus();
+  });
   const results = h("section", { class: "card lcard" }, h("div", { class: "lhead" }, chipRow, status), listBox, pg.el);
 
   root.append(
@@ -230,7 +241,7 @@ export async function renderActivity(root) {
     if (openId != null) table.tbody.querySelector(`tr[data-id="${id}"] .row-open`)?.focus({ preventScroll: true });
   });
 
-  function detailRow(a) {
+  function detail(a) {
     const d = describe(a);
     const filterBtns = (field, value) =>
       value
@@ -259,20 +270,25 @@ export async function renderActivity(root) {
         toast("JSON aktivitas disalin");
       }
     });
-    return h(
-      "tr",
-      { class: "dt-detail" },
-      h(
-        "td",
-        { colspan: String(columns.length) },
-        h(
-          "div",
-          { class: "adet" },
-          h("dl", { class: "adet-kv" }, rows.map(([k, v, acts]) => h("div", {}, h("dt", {}, k), h("dd", {}, h("span", { class: "adet-v" }, v), acts)))),
-          h("div", { class: "adet-raw" }, h("div", { class: "adet-rawh" }, h("span", {}, icon("braces"), "JSON mentah"), copyBtn), h("pre", {}, json)),
-        ),
-      ),
-    );
+    return h("div", { class: "adet" },
+      h("dl", { class: "adet-kv" }, rows.map(([k, v, acts]) => h("div", {}, h("dt", {}, k), h("dd", {}, h("span", { class: "adet-v" }, v), acts)))),
+      h("div", { class: "adet-raw" }, h("div", { class: "adet-rawh" }, h("span", {}, icon("braces"), "JSON mentah"), copyBtn), h("pre", {}, json)));
+  }
+
+  function activityCard(a) {
+    const d = describe(a);
+    const time = stamp(a.at);
+    const state = FAILED.has(a.action) ? "Gagal" : "Berhasil";
+    const expand = h("details", { class: "record-detail" }, h("summary", {}, "Lihat detail"));
+    expand.addEventListener("toggle", () => {
+      if (expand.open && expand.children.length === 1) expand.append(detail(a));
+    });
+    const who = admin ? " · " + actorName(a) : "";
+    return h("li", { class: "mobile-record", "data-id": a.id },
+      h("header", {}, icon(d.ic),
+        h("div", { class: "record-name" }, h("b", {}, mark(d.text, terms())), h("small", {}, time.date + " " + time.time + who)),
+        h("span", { class: state === "Gagal" ? "chip err" : "chip" }, state)),
+      expand);
   }
 
   function paintRows() {
@@ -284,7 +300,7 @@ export async function renderActivity(root) {
       if (st.live && lastKey && !shown.has(id)) tr.classList.add("fresh");
       if (id === openId) {
         tr.classList.add("open");
-        tr.after(detailRow(a));
+        tr.after(h("tr", { class: "dt-detail" }, h("td", { colspan: String(columns.length) }, detail(a))));
       }
     }
     for (const a of items) shown.add(a.id);
@@ -382,28 +398,44 @@ export async function renderActivity(root) {
     if (!result) return;
     const w = timeWindow(st);
     const span = st.range === "custom" ? `${stamp(w.from).date} ${stamp(w.from).time.slice(0, 5)} sampai ${stamp(w.to - 60e3).date} ${stamp(w.to - 60e3).time.slice(0, 5)}` : (range.el.querySelector("option:checked")?.textContent || "").toLowerCase();
-    fill(status, h("b", {}, fmtNum(result.total)), ` event, ${span}`, st.live ? h("span", { class: "live-note" }, `, diperbarui ${fmtTime(Date.now())}`) : null);
+    fill(status, h("b", {}, fmtNum(result.total)), ` event, ${span}`, st.live ?
+      h("span", { class: "live-note" }, readingOlder ? ", Live dijeda saat membaca riwayat" : `, diperbarui ${fmtTime(Date.now())}`) : null);
   }
 
   async function load({ quiet = false, force = false } = {}) {
+    if (quiet && phone.matches && (readingOlder || feed.loading || feed.el.matches(":focus-within"))) return;
     const my = ++req;
     const w = timeWindow(st);
     const size = Number(st.size) || 50;
     const page = Math.max(1, Number(st.page) || 1);
-    const qs = new URLSearchParams({ limit: String(size), offset: String((page - 1) * size), tz: String(-new Date().getTimezoneOffset()) });
+    const mobile = phone.matches;
+    const qs = new URLSearchParams({ limit: String(mobile ? PHONE_PAGE_SIZE : size), offset: String((page - 1) * size), tz: String(-new Date().getTimezoneOffset()) });
     if (st.q) qs.set("q", st.q);
     if (w.from) qs.set("from", String(Math.round(w.from)));
     if (w.to) qs.set("to", String(Math.round(w.to)));
+    else if (mobile) qs.set("to", String(Date.now()));
     const key = qs.toString().replace(/&?(from|to)=\d+/g, "") + st.range + st.from + st.to;
+    const fetch = (offset, itemsOnly = false) => {
+      const params = new URLSearchParams(qs);
+      params.set("offset", String(offset));
+      if (itemsOnly) params.set("items_only", "1");
+      return api.get(`/api/activity/search?${params}`);
+    };
+    pg.el.classList.toggle("desktop-pager", mobile);
     if (!quiet || force) {
       if (!quiet) {
-        listBox.replaceChildren(table.el);
-        table.tbody.replaceChildren(...skeletonRows(8, columns.length));
+        readingOlder = false;
+        feed.reset();
+        if (mobile) listBox.replaceChildren(h("div", { class: "loading", role: "status" }, "Memuat aktivitas…"));
+        else {
+          listBox.replaceChildren(table.el);
+          table.tbody.replaceChildren(...skeletonRows(8, columns.length));
+        }
         hg.set(null, { loading: true });
       }
     }
     try {
-      const r = await api.get(`/api/activity/search?${qs}`);
+      const r = await fetch(Number(qs.get("offset")));
       if (my !== req) return;
       if (key !== lastKey) shown.clear();
       result = r;
@@ -414,8 +446,16 @@ export async function renderActivity(root) {
       if (!r.items.some((a) => a.id === openId)) openId = null;
       hg.set(r.histogram, { total: r.total });
       if (r.items.length) {
-        listBox.replaceChildren(table.el);
-        paintRows();
+        if (mobile) {
+          if (!readingOlder) {
+            cards.replaceChildren(...r.items.map(activityCard));
+            listBox.replaceChildren(cards, feed.el);
+            feed.reset(r, offset => fetch(offset, true));
+          }
+        } else {
+          listBox.replaceChildren(table.el);
+          paintRows();
+        }
       } else paintEmpty();
       pg.set({ total: r.total, offset: r.offset, limit: r.limit });
       paintFacets();
@@ -457,6 +497,7 @@ export async function renderActivity(root) {
     load();
   }
 
+  phone.addEventListener("change", update);
   update();
   return {
     update: () => {
@@ -466,6 +507,8 @@ export async function renderActivity(root) {
     cleanup() {
       stopLive?.();
       hg.destroy();
+      phone.removeEventListener("change", update);
+      feed.reset();
       req++;
     },
   };

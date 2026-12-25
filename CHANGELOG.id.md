@@ -4,6 +4,18 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.8.0] - 2026-12-25
+
+### Ditambahkan
+- **Dashboard** menjadi menu pertama dan halaman awal setelah login. Admin melihat jumlah pengguna, aplikasi, dan database, status aplikasi, trafik masuk dan keluar, tren beban, RAM, dan disk, serta login gagal 15 menit terakhir. Pengguna lain melihat aplikasi dan kuota miliknya.
+- **Key MCP** bisa dibuat, dilihat, dan dicabut dari panel di **Akun → Key MCP**. Membuat key memerlukan password, ditambah kode Authenticator bila 2FA aktif.
+
+### Diubah
+- Tampilan baru untuk mode terang dan gelap. Antarmuka memakai Inter; log dan data teknis memakai IBM Plex Mono. Kedua font dilayani dari panel.
+- Tampilan ponsel: tabel menjadi kartu yang memuat lagi saat digulir, tab bar bawah memberi ruang untuk setiap label, dan **Lainnya** membuka grid halaman lain.
+- **Server → Jaringan** dikelompokkan menjadi alamat panel, akses port aplikasi, dan akses jaringan lanjutan.
+- Halaman menampilkan placeholder selagi memuat.
+
 ## [0.7.0] - 2026-12-25
 
 ### Ditambahkan

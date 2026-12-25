@@ -31,12 +31,31 @@ func TestMCPScopedConnection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	key, err := e.store.CreateMCPKey(ctx, user.ID, "desktop", time.Now())
-	if err != nil {
-		t.Fatal(err)
+	const path = "/api/me/mcp-keys"
+	owner := e.login(user.Username, "password-one")
+	otherSession := e.login(other.Username, "password-two")
+	if got := owner.do("POST", path, map[string]string{"name": "desktop", "password": "wrong"}); got.status != http.StatusBadRequest {
+		t.Fatalf("wrong password: %d", got.status)
 	}
-	if dup, err := e.store.CreateMCPKey(ctx, user.ID, "desktop", time.Now()); dup != "" || !errors.Is(err, store.ErrConflict) {
+	credentials := map[string]string{"name": "desktop", "password": "password-one"}
+	created := owner.do("POST", path, credentials)
+	if created.status != http.StatusCreated {
+		t.Fatalf("create status: %d", created.status)
+	}
+	var issued struct{ Key string }
+	created.into(t, &issued)
+	key := issued.Key
+	if dup := owner.do("POST", path, credentials); dup.status != http.StatusConflict {
 		t.Fatal("duplicate connection accepted")
+	}
+	var listing struct{ Keys []store.MCPKey }
+	got := owner.do("GET", path, nil)
+	got.into(t, &listing)
+	if got.status != http.StatusOK || len(listing.Keys) != 1 || listing.Keys[0].Name != "desktop" || strings.Contains(string(got.body), key) {
+		t.Fatal("key listing should expose the name and expiry only")
+	}
+	if got := otherSession.do("DELETE", path+"/desktop", nil); got.status != http.StatusNotFound {
+		t.Fatal("another account revoked the key")
 	}
 	url := e.srv.URL + "/mcp"
 	if res := e.login("admin", adminPassword).do("POST", "/mcp", map[string]string{}); res.status != 401 {
@@ -60,8 +79,8 @@ func TestMCPScopedConnection(t *testing.T) {
 	if !strings.Contains(string(b), "mcpuser_db") || strings.Contains(string(b), "another_db") {
 		t.Fatalf("unexpected inventory %s", b)
 	}
-	if err := e.store.RevokeMCPKey(ctx, user.ID, "desktop"); err != nil {
-		t.Fatal(err)
+	if got := owner.do("DELETE", path+"/desktop", nil); got.status != http.StatusOK {
+		t.Fatalf("revoke status: %d", got.status)
 	}
 	if _, err := cs.ListTools(ctx, nil); err == nil {
 		t.Fatal("revoked client retained access")

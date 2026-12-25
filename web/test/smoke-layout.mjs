@@ -55,7 +55,7 @@ try {
   const routes = [
     "/apps",
     ...["", "/env", "/domains", "/deployments", "/logs", "/monitor", "/advanced"].map((t) => `/apps/${appId}${t}`),
-    "/deploy", "/databases", "/activity", "/users", "/server", "/server/network", "/server/runtime",
+    "/dashboard", "/deploy", "/databases", "/activity", "/users", "/server", "/server/network", "/server/runtime",
     "/server/database", "/server/migration", "/server/limits", "/server/integrations",
   ];
 
@@ -100,7 +100,8 @@ try {
         if (r.endsWith("/logs")) await page.waitForSelector("#biglog .ln", { timeout: 10000 }).catch(() => {});
         if (r.endsWith("/env")) await page.waitForSelector("#envlist .envrow");
         if (r.endsWith("/databases")) await page.waitForSelector(".dbcard");
-        if (r.endsWith("/users")) await page.waitForSelector("#userrows tr");
+        if (r.endsWith("/users")) await page.waitForSelector(width <= 760 ? ".mobile-records [data-user]" : "#userrows tr");
+        if (r.endsWith("/deployments") && width <= 760) await page.waitForSelector(".mobile-records [data-dep]");
         if (r.endsWith("/server/network")) await page.waitForSelector("#hostrows tr");
         if (r.endsWith("/domains")) await page.waitForSelector("table.t tbody tr");
         await measure(where(r));
@@ -118,7 +119,8 @@ try {
       await page.setInputFiles("#upload-file", jar);
       await page.waitForSelector(".fileok");
       await page.evaluate(() => document.querySelectorAll(".dpage details").forEach((d) => (d.open = true)));
-      await page.locator(".envfold").click().catch(() => {});
+      const optionalEnv = page.locator(".envfold");
+      if (await optionalEnv.isVisible()) await optionalEnv.click();
       await measure(where("/deploy review"));
       if (width <= 760) {
         const vis = await page.evaluate(() => ({ bnav: getComputedStyle(document.querySelector(".bnav")).display, mbar: getComputedStyle(document.querySelector(".mbar")).display }));

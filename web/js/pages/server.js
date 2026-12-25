@@ -6,7 +6,7 @@ import { hostingCard } from "/assets/js/components/hostingcard.js";
 import { postgresCopy } from "/assets/js/components/pgcopy.js";
 import { telegramCard } from "/assets/js/pages/telegram.js";
 import { quotaForm } from "/assets/js/components/quotaform.js";
-import { kindLogo, pgLogo, RUNTIMES } from "/assets/js/kinds.js";
+import { databaseLogo, kindLogo, pgLogo, RUNTIMES } from "/assets/js/kinds.js";
 import { toast } from "/assets/js/toast.js";
 
 const POLL_MS = 15000;
@@ -41,7 +41,7 @@ function service(ic, name, ok, detail, errText) {
   );
 }
 
-export async function renderServer(root, { section = "" } = {}) {
+export function renderServer(root, { section = "" } = {}) {
   if (!SECTIONS.some(([key]) => key === section)) section = "";
   let st = null;
   let upd = null;
@@ -56,6 +56,11 @@ export async function renderServer(root, { section = "" } = {}) {
   const nav = h("nav", { class: "section-nav", "aria-label": "Setelan server" }, SECTIONS.map(([key, label]) =>
     h("a", { href: "#/server" + (key ? "/" + key : ""), "aria-current": key === section ? "page" : null }, label)));
   root.append(h("section", {}, h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Server"), sub)), nav, view));
+  requestAnimationFrame(() => {
+    const selected = nav.querySelector('[aria-current="page"]');
+    if (!selected || !nav.isConnected) return;
+    nav.scrollLeft = Math.max(0, selected.getBoundingClientRect().right - nav.getBoundingClientRect().right + 5);
+  });
 
   const MB = 1048576;
   const size = (mb) => fmtSize(mb * MB);
@@ -182,15 +187,16 @@ export async function renderServer(root, { section = "" } = {}) {
         "span",
         { class: "iplocal" },
         icon("network"),
-        "IP lokal terdeteksi ",
-        h("b", { class: "mono" }, lan),
-        acc?.local ? ". Link akses IP aplikasi memakai alamat ini karena IP publik bukan milik server ini (port 20000 ke atas tidak melewati proxy)." : ".",
+        h("span", {}, "IP lokal terdeteksi ", h("b", { class: "mono" }, lan),
+          acc?.local ? ". Tautan akses IP aplikasi memakai alamat lokal karena port aplikasi tidak melewati proxy." : "."),
       ),
     ];
   }
 
   function field(label, input, hint) {
-    return h("div", { class: "fld" }, h("label", {}, label), input, hint ? h("div", { class: "hint" }, hint) : null);
+    const id = (input.id ||= "server-" + label.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+    if (hint) input.setAttribute("aria-describedby", id + "-hint");
+    return h("div", { class: "fld" }, h("label", { for: id }, label), input, hint ? h("div", { class: "hint", id: id + "-hint" }, hint) : null);
   }
 
   function settingsCards() {
@@ -241,30 +247,37 @@ export async function renderServer(root, { section = "" } = {}) {
 
     q.node.classList.add("two");
     const card = (title, desc, body, foot, attrs) =>
-      h("section", { class: "card", ...attrs }, h("header", {}, h("div", {}, h("h3", {}, title), h("p", {}, desc))), h("div", { class: "bd" }, body), foot ? h("footer", {}, foot) : null);
+      h("section", { class: "card", ...attrs }, h("header", {}, h("div", {}, h("h3", {}, title), desc ? h("p", {}, desc) : null)), h("div", { class: "bd" }, body), foot ? h("footer", {}, foot) : null);
+    const group = (title, ...fields) => h("fieldset", { class: "network-group" }, h("legend", {}, title), ...fields);
 
     return {
       limits: [
         card("Bawaan untuk pengguna baru", "Bisa diubah per pengguna lewat tombol Kuota.", q.node, saveQuota),
         card("Unggahan", "", h("div", { class: "two" }, field("Batas ukuran unggahan (MB)", upload), field("Unggahan tertunda per pengguna", pending)), saveUpload),
       ],
-      network: [
+      network: [h("div", { class: "network-layout" },
         card(
-          "Jaringan dan alamat",
-          "Satu kali diatur, berlaku untuk seluruh server.",
+          "Jaringan dan alamat server",
+          "Atur akses ke panel, aplikasi, dan PostgreSQL host.",
           h(
             "div",
-            { class: "cfgform" },
-            h("div", { class: "two" }, field("Rentang port akses IP: awal", portMin), field("akhir", portMax)),
-            field("IP publik server", publicIP, ipHint()),
-            h("div", { class: "two" }, field("Domain panel", panelDomain, "HTTPS otomatis lewat Caddy. Mengisi domain dan port sekaligus tidak disarankan."), field("Port panel (HTTPS di IP:port)", panelPort)),
-            field("Jaringan PostgreSQL yang diizinkan", nets, "Satu CIDR per baris, mis. 203.0.113.0/24. Subnet Docker selalu diizinkan."),
-            field("Proxy di depan Runova", proxies, "IP atau CIDR proxy seperti nginx yang meneruskan ke server ini, satu per baris. Isi agar batas login dan aktivitas memakai IP asli pengunjung; Caddy lalu memakai sertifikat CA internalnya karena sertifikat publik dipegang proxy. Kosong bila tidak ada proxy."),
+            { class: "network-form" },
+            group("Alamat panel",
+              field("IP publik server", publicIP, ipHint()),
+              h("div", { class: "two" },
+                field("Domain panel", panelDomain, "Gunakan domain untuk HTTPS otomatis lewat Caddy."),
+                field("Port panel", panelPort, "Opsional untuk akses lewat IP:port. Pilih domain atau port."))),
+            group("Akses aplikasi lewat IP",
+              h("p", { class: "hint" }, "Runova mengambil port aplikasi dari rentang ini."),
+              h("div", { class: "two" }, field("Port awal", portMin), field("Port akhir", portMax))),
+            group("Akses jaringan lanjutan",
+              field("Jaringan PostgreSQL yang diizinkan", nets, "Satu CIDR per baris, misalnya 203.0.113.0/24. Subnet Docker otomatis diizinkan."),
+              field("Proxy di depan Runova", proxies, "Isi satu IP atau CIDR proxy per baris agar Runova memakai IP asli pengunjung. Proxy menangani sertifikat publik dan Caddy memakai CA internal. Kosongkan untuk akses langsung.")),
           ),
           saveServer,
         ),
         hosting.node,
-      ],
+      )],
       runtime: [card("Katalog runtime", "Pilih runtime yang boleh dipakai untuk deploy baru.", runtimes, null, { class: "card rtcard" }), imageCard()],
     };
   }
@@ -305,7 +318,7 @@ export async function renderServer(root, { section = "" } = {}) {
         setup.error ? h("p", { class: "err", role: "alert" }, setup.error) : null,
         h("div", { class: "rt engine-catalog" },
           item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
-          engines.map(engine => item(engine.id === "postgres-docker" ? pgLogo() : icon("database"), engine.name, engine.image.replace("docker.io/library/", ""), action(engine))),
+          engines.map(engine => item(databaseLogo(engine.id), engine.name, engine.image.replace("docker.io/library/", ""), action(engine))),
         )));
   }
 
@@ -408,7 +421,9 @@ export async function renderServer(root, { section = "" } = {}) {
     const content = section === "" ? [...paintStatus(), versionCard()]
       : section === "database" ? [databaseCatalog(), dbxCard()]
       : section === "migration" ? [pgCopy.node]
-      : section === "integrations" ? [telegram.node]
+      : section === "integrations" ? [h("section", { class: "card" },
+        h("header", {}, h("div", {}, h("h3", {}, "MCP"), h("p", {}, "Hubungkan klien ke inventaris aplikasi dan database milik akunmu."))),
+        h("div", { class: "bd" }, h("a", { class: "btn", href: "#/mcp" }, icon("key-round"), "Kelola key MCP"))), telegram.node]
       : settingsCards()[section];
     fill(view, content);
   }
@@ -433,19 +448,26 @@ export async function renderServer(root, { section = "" } = {}) {
     settings = await api.get("/api/settings");
     await refreshStatus();
   };
-  view.append(h("p", { class: "loading", role: "status" }, "Memuat setelan…"));
-  try {
-    settings = await api.get("/api/settings");
+  view.append(h("div", { class: "route-skeleton section-skeleton", role: "status" },
+    h("span", { class: "sr" }, "Memuat setelan…"),
+    h("div", { class: "card", "aria-hidden": "true" }, h("span", { class: "skel" }), h("span", { class: "skel" }))));
+  let stop;
+  const load = async () => {
+    try {
+      settings = await api.get("/api/settings");
+      if (!view.isConnected) return;
+      await refreshStatus();
+    } catch (e) {
+      fill(view, h("p", { class: "err", role: "alert" }, e.message));
+      return;
+    }
     if (!view.isConnected) return;
-    await refreshStatus();
-  } catch (e) {
-    fill(view, h("p", { class: "err", role: "alert" }, e.message));
-    return;
-  }
-  if (!view.isConnected) return;
-  addEventListener("runova:settings", onSettings);
-  if (section === "migration") void pgCopy.reload();
-  const stop = section === "" || section === "database" ? poll(refreshStatus, POLL_MS) : null;
+    view.classList.add("tab-enter");
+    addEventListener("runova:settings", onSettings);
+    if (section === "migration") void pgCopy.reload();
+    if (section === "" || section === "database") stop = poll(refreshStatus, POLL_MS);
+  };
+  void load();
   return () => {
     stop?.();
     pgCopy.destroy();

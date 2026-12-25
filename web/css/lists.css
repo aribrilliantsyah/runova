@@ -309,6 +309,31 @@ table.dt td,table.dt th{padding-left:12px;padding-right:12px}
   .live-btn[aria-pressed=true] .lucide{animation:none}
 }
 .fmore{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:5px;height:26px;padding:0 6px;margin-top:2px;border-radius:6px;color:var(--muted);font-size:12px;cursor:pointer}
+.mobile-records{display:grid;gap:10px;list-style:none;margin:0;padding:0}
+.mobile-record{min-width:0;padding:14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel)}
+.mobile-record header{display:flex;align-items:center;gap:8px}
+.mobile-record .record-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.record-name :is(a,b){font-size:15px;font-weight:650}
+.record-name a{text-decoration-color:var(--line-2);text-underline-offset:3px}
+.record-name small{display:block;margin-top:3px;color:var(--muted)}
+.record-caption{display:grid;gap:3px;padding-block:9px;overflow-wrap:anywhere}
+.record-caption small{color:var(--muted)}
+.record-caption p{margin:0}
+.record-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:13px 0;color:var(--muted)}
+.record-stats dd{margin:2px 0 0;color:var(--text);font-weight:600;overflow-wrap:anywhere}
+.mobile-record footer{display:flex;gap:6px;flex-wrap:wrap}
+.migration-list .mobile-record footer{align-items:center;justify-content:space-between;margin-top:8px}
+.migration-list .mobile-record input[type=checkbox]{width:21px;height:21px;flex:none}
+.mobile-record footer .btn,.mobile-record footer .ibtn,.mobile-feed .btn{min-height:44px}
+.record-detail summary{display:list-item;padding:12px 0 0;cursor:pointer;color:var(--muted)}
+.record-detail .adet{display:grid;grid-template-columns:minmax(0,1fr);margin-top:8px}
+.record-detail .adet-raw pre{max-width:100%;overflow:auto}
+.mobile-feed{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:12px}
+@media (max-width:760px){
+  .desktop-pager{display:none}
+  .lcard:has(.mobile-records){background:transparent;border:0}
+  .lcard:has(.mobile-records) .ltools{padding-inline:0}
+}
 .fmore:hover{background:var(--hover);color:var(--text)}
 .fmore:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .fmore .lucide{width:13px;height:13px}

@@ -5,11 +5,12 @@
   --accent:#34322e; --accent-h:#1a1917; --on-accent:#faf9f5; --accent-soft:#efece3;
   --selection:rgb(150 128 84 / .15);
   --ok:#49463e; --ok-bg:#eeece5; --warn:#804c34; --warn-bg:#f8ede4; --err:#983f2a; --err-bg:#f9e9e3; --info:var(--muted); --info-bg:var(--raised);
-  --sans:-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
-  --r:11px; --r-lg:17px;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  --r-control:9px; --r:14px; --r-lg:20px;
   --scrim:rgba(20,20,19,.45);
-  --glass:rgb(255 255 255 / .68); --glint:rgb(255 255 255 / .85);
-  --wash:var(--canvas);
+  --glass:rgb(255 254 251 / .6); --glint:rgb(255 255 255 / .92);
+  --glass-edge:rgb(255 255 255 / .56);
+  --wash:linear-gradient(150deg,#faf9f5 8%,#eae3d5 62%,#f6f3eb 100%);
   --shadow:0 4px 20px rgb(36 35 31 / .06);
   color-scheme:light;
 }
@@ -20,12 +21,13 @@
   --selection:rgb(244 231 201 / .14);
   --ok:#d5d0c4; --ok-bg:#302e29; --warn:#e3ac87; --warn-bg:#352b25; --err:#f0a28a; --err-bg:#382723; --info:var(--muted); --info-bg:var(--raised);
   --scrim:rgba(0,0,0,.6);
-  --glass:rgb(36 35 31 / .82); --glint:rgb(250 249 245 / .12);
-  --wash:var(--canvas);
+  --glass:rgb(31 29 26 / .64); --glint:rgb(250 249 245 / .18);
+  --glass-edge:rgb(250 249 245 / .08);
+  --wash:linear-gradient(150deg,#141311 8%,#302a22 62%,#1b1815 100%);
   --shadow:0 4px 20px rgb(0 0 0 / .2);
   color-scheme:dark;
 }
 
 @media (prefers-reduced-transparency:reduce){
-  :root,:root[data-theme=dark]{--glass:var(--panel);--wash:var(--canvas)}
+  :root,:root[data-theme=dark]{--glass:var(--panel);--wash:var(--canvas);--glass-edge:transparent}
 }

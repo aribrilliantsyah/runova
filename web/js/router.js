@@ -6,7 +6,7 @@
 // rendering again (used for switching tabs without reloading the app).
 // update returns false when it cannot handle the new parameters; the page is then rendered afresh.
 
-import { clear } from "/assets/js/dom.js";
+import { clear, h } from "/assets/js/dom.js";
 
 const routes = [];
 export const params = {};
@@ -84,15 +84,31 @@ export function start(root, hooks = {}) {
       hooks.shown?.(r.meta, p, path);
       if (mounted === r && updateFn && updateFn(p) !== false) return;
       unmount();
-      clear(root);
+      const outlet = h("div", { class: "route-outlet", inert: true });
+      const skeleton = h("div", { class: "route-skeleton", role: "status" },
+        h("span", { class: "sr" }, "Memuat halaman…"),
+        h("div", { class: "ph", "aria-hidden": "true" }, h("span", { class: "skel" })),
+        h("div", { class: "pb", "aria-hidden": "true" }, [1, 2, 3].map(() =>
+          h("div", { class: "card" }, h("span", { class: "skel" }), h("span", { class: "skel" })))));
+      root.replaceChildren(skeleton, outlet);
+      root.scrollTop = 0;
       mounted = r;
-      const out = await r.render(root, p, r.meta);
+      let out;
+      try {
+        out = await r.render(outlet, p, r.meta);
+      } catch (e) {
+        if (my !== generation) return;
+        outlet.replaceChildren(h("div", { class: "pb" }, h("p", { class: "err", role: "alert" }, e.message)));
+      }
       if (my !== generation) {
         // navigated away while the page was loading
         if (typeof out === "function") out();
         else out?.cleanup?.();
         return;
       }
+      skeleton.remove();
+      outlet.inert = false;
+      outlet.classList.add("route-ready");
       if (typeof out === "function") cleanupFn = out;
       else if (out) {
         cleanupFn = out.cleanup || null;

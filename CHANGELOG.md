@@ -4,6 +4,18 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.8.0] - 2026-12-25
+
+### Added
+- **Dashboard** is the first menu entry and the page you land on after login. Admins see user, app and database totals, app status, inbound and outbound traffic, load, RAM and disk trends, and failed logins in the last 15 minutes. Other users see their own apps and quota.
+- **MCP keys** can be created, listed and revoked in the panel under **Account → Key MCP**. Creating one requires your password, plus an Authenticator code if two-factor login is on.
+
+### Changed
+- New look in light and dark mode. The interface uses Inter; logs and technical values use IBM Plex Mono. Both fonts are served by the panel.
+- Phone layout: tables become cards that load more as you scroll, the bottom tab bar gives every label room, and **Lainnya** opens a grid of the remaining pages.
+- **Server → Jaringan** is grouped into panel address, app port access and advanced network access.
+- Pages show a placeholder while they load.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

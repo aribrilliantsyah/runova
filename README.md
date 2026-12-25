@@ -137,9 +137,9 @@ Opening the firewall at your cloud provider, setting up DNS, putting Runova behi
 
 ## Connect an MCP client
 
-On the server, issue a named key with `sudo -u runova runova mcp create USER CLIENT`. Store the printed key in your client's secret store. Connect via Streamable HTTP to `https://YOUR-PANEL/mcp` with an `Authorization: Bearer <key>` header.
+Open **Account → Key MCP → Buat key** in the panel. Confirm your password and, if enabled, a fresh authenticator code. Copy the key when it appears and save it in your client's secret store. Connect via Streamable HTTP to `https://YOUR-PANEL/mcp` with an `Authorization: Bearer <key>` header.
 
-The read-only `get_workspace` tool lists the owner's apps and databases, including configured database links. Keys expire after 90 days. List active connections with `sudo -u runova runova mcp list USER`, or revoke one with `sudo -u runova runova mcp revoke USER CLIENT`. Changing the owner's password or deleting the account invalidates their keys.
+The read-only `get_workspace` tool lists the owner's apps and databases, including configured database links. Keys expire after 90 days. View and revoke connections from the same page. Server operators can also run `sudo -u runova runova mcp create USER CLIENT`, `sudo -u runova runova mcp list USER`, or `sudo -u runova runova mcp revoke USER CLIENT`. Changing the owner's password or deleting the account invalidates their keys.
 
 ## Update
 
@@ -170,5 +170,5 @@ Runova is released under the [Apache License 2.0](LICENSE); see also [`NOTICE`](
 
 - UI icons: [Lucide](https://lucide.dev), ISC license.
 - Programming language logos: [Devicon](https://devicon.dev), MIT license. Trademarks belong to their respective owners.
-- Fonts: [IBM Plex Sans and IBM Plex Mono](https://www.ibm.com/plex/), SIL Open Font License.
+- Fonts: [Inter](https://rsms.me/inter/) and [IBM Plex Mono](https://www.ibm.com/plex/), SIL Open Font License.
 - Runova logo: a launching rocket with a window shaped like a server rack slot, custom designed for this project. Master files and variants are in `docs/brand/`; the app icon (`runova-app-icon.svg`, 1024 px PNG) puts it on a macOS-style ink squircle.

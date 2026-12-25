@@ -16,6 +16,9 @@ const step = (m) => console.log(`- ${m}`);
 
 try {
   await login(admin, srv.url, "admin", srv.adminPassword);
+  await admin.waitForURL("**/#/dashboard");
+  await admin.getByRole("heading", { name: "Trafik server" }).waitFor();
+  check(await admin.locator(".side .nav a").first().getAttribute("href") === "#/dashboard", "dashboard is first in the desktop sidebar");
 
   step("admin sees the admin menu");
   check((await admin.locator(".nav a[href='#/users']").count()) === 1 && (await admin.locator(".nav a[href='#/server']").count()) === 1, "admin links missing");
@@ -57,6 +60,16 @@ budiProblems.allow("POST", "/api/databases", 400);
 // his account is deleted at the end: every poll after that is a 401 and must send him to the login
 for (const p of ["/api/apps", "/api/databases", "/api/info", "/api/notifications", "/api/activity"]) budiProblems.allow("GET", p, 401);
   await login(budi, srv.url, "budi", password);
+  await budi.waitForURL("**/#/dashboard");
+  await budi.getByRole("heading", { name: "Kuota workspace" }).waitFor();
+  check(await budi.getByRole("heading", { name: "Trafik server" }).count() === 0, "regular dashboard only shows the workspace");
+  const desktop = budi.viewportSize();
+  await budi.setViewportSize({ width: 390, height: 844 });
+  check(await budi.locator(".bnav a").first().getAttribute("aria-current") === "page", "dashboard is first and active in the mobile navbar");
+  await budi.getByRole("button", { name: "Lainnya", exact: true }).click();
+  await budi.getByRole("dialog", { name: "Lainnya", exact: true }).getByRole("link", { name: "Aktivitas" }).waitFor();
+  await budi.keyboard.press("Escape");
+  await budi.setViewportSize(desktop);
   check((await budi.locator(".nav a[href='#/users']").count()) === 0, "a normal user must not see Pengguna");
   check((await budi.locator(".nav a[href='#/server']").count()) === 0, "a normal user must not see Server");
   await budi.goto(`${srv.url}/#/databases`);
@@ -135,6 +148,7 @@ for (const p of ["/api/apps", "/api/databases", "/api/info", "/api/notifications
   check(settings.runtimes.java8 === false, "Java 8 should be off on the server");
 
   step("server page: trusted proxies are saved, shown again after reload, and a bad one is refused");
+  await admin.getByRole("link", { name: "Jaringan", exact: true }).click();
   const proxyBox = admin.locator("textarea[aria-label='Proxy di depan Runova']");
   await proxyBox.fill("10.0.0.5\n192.168.0.0/24");
   await admin.click("button:has-text('Simpan setelan')");

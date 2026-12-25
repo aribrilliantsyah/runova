@@ -15,6 +15,8 @@ const LOGOS = {
   c: "/assets/vendor/devicon/c-original.svg",
   dotnet: "/assets/vendor/devicon/dotnetcore-original.svg",
   postgres: "/assets/vendor/devicon/postgresql-original.svg",
+  mariadb: "/assets/vendor/devicon/mariadb-original.svg",
+  mysql: "/assets/vendor/devicon/mysql-original.svg",
   docker: "/assets/img/docker.svg", // devicon's Docker mark (MIT, web/vendor/licenses/devicon.txt)
 };
 
@@ -53,7 +55,11 @@ export const pgLogo = () => h("img", { src: LOGOS.postgres, alt: "" });
 export const databaseLabel = engine => ({
   "postgres-docker": "PostgreSQL Docker", mariadb: "MariaDB", mysql: "MySQL",
 })[engine] || "PostgreSQL host";
-export const databaseLogo = engine => engine === "mariadb" || engine === "mysql" ? icon("database") : pgLogo();
+export const databaseLogo = engine => (
+  engine === "mariadb" || engine === "mysql"
+    ? h("img", { src: LOGOS[engine], alt: "", class: "dark-logo", width: 24, height: 24 })
+    : pgLogo()
+);
 
 export function runtimeLabel(app) {
   if (app.kind === "jar") return `Java ${app.java_version ?? ""}`.trim();

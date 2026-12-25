@@ -128,6 +128,9 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/logout", user(s.logout))
 	mux.HandleFunc("GET /api/me", user(s.me))
 	mux.HandleFunc("POST /api/me/password", user(s.changePassword))
+	mux.HandleFunc("GET /api/me/mcp-keys", user(s.listMCPKeys))
+	mux.HandleFunc("POST /api/me/mcp-keys", user(s.createMCPKey))
+	mux.HandleFunc("DELETE /api/me/mcp-keys/{name}", user(s.revokeMCPKey))
 	if s.box != nil {
 		mux.HandleFunc("GET /api/me/totp", user(s.totpStatus))
 		mux.HandleFunc("POST /api/me/totp/{action}", user(s.totpSettings))
@@ -143,6 +146,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/settings", admin(s.getSettings))
 	mux.HandleFunc("PUT /api/settings", admin(s.putSettings))
 	mux.HandleFunc("GET /api/server", admin(s.serverStatus))
+	mux.HandleFunc("GET /api/server/monitor", admin(s.serverMonitor))
 	if s.copyDBToDocker != nil {
 		mux.HandleFunc("GET /api/server/postgres-copy", admin(s.pgCopyStatus))
 		mux.HandleFunc("POST /api/server/postgres-copy", admin(s.startPGCopy))

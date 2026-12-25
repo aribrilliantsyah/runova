@@ -20,7 +20,7 @@ export async function renderApps(root) {
   let request = 0;
   let filter = "all";
   let text = "";
-  let showAll = false;
+  let showAll = u.role === "admin" && new URLSearchParams(location.hash.split("?")[1]).get("all") === "1";
 
   const intro = h("p", {}, `Aplikasi milik ${u.username}. Pengguna lain tidak bisa melihat atau mengubahnya.`);
   const heading = h("div", {}, h("h1", {}, "Aplikasi"), intro);

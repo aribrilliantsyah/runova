@@ -2,6 +2,7 @@ import * as api from "/assets/js/api.js";
 import { h, icon, poll } from "/assets/js/dom.js";
 import { dialog } from "/assets/js/components/dialog.js";
 import { dataTable, pager, searchBox } from "/assets/js/components/list.js";
+import { mobileFeed, phoneList, PHONE_PAGE_SIZE } from "/assets/js/components/mobile-feed.js";
 
 export function postgresCopy() {
   const path = "/api/server/postgres-copy";
@@ -21,31 +22,46 @@ export function postgresCopy() {
     onPage(value) { offset = value; void reload(); },
     onSize(value) { limit = value; offset = 0; void reload(); },
   });
-  pages.el.hidden = true;
+  const phone = phoneList();
+  const cards = h("ul", { class: "mobile-records", "aria-label": "Database yang bisa disalin" });
+  const feed = mobileFeed(items => {
+    rows.push(...items);
+    cards.append(...items.map(databaseCard));
+  });
+  const selection = db => h("input", {
+    type: "checkbox", "aria-label": "Pilih " + db.name, checked: selected.has(db.id),
+    disabled: running || selected.size >= 25 && !selected.has(db.id),
+    onchange: e => {
+      if (e.target.checked) selected.set(db.id, db);
+      else selected.delete(db.id);
+      paintRows();
+      (phone.matches ? cards : table.tbody).querySelector(`[data-id="${db.id}"] input`)?.focus();
+    },
+  });
+  const jobStatus = db => {
+    const job = results.get(db.id);
+    if (job?.state === "ready") return h("div", {}, "Salinan siap", h("div", { class: "mono muted pg-copy-target" }, job.container));
+    if (job?.state === "failed") return h("span", { class: "errtext" }, job.error);
+    return job?.state === "running" ? "Menyalin…" : job?.state === "queued" ? "Mengantre" : "Siap disalin";
+  };
+  const migrate = db => h("button", {
+    class: "btn sm", type: "button", disabled: running, "aria-label": `Migrasi ${db.name}`, onclick: () => choose([db]),
+  }, "Migrasi");
+
+  function databaseCard(db) {
+    return h("li", { class: "mobile-record", "data-id": db.id },
+      h("header", {}, selection(db), h("div", { class: "record-name" },
+        h("b", {}, db.name), h("small", {}, db.owner))),
+      h("footer", {}, h("span", { class: "muted" }, jobStatus(db)), migrate(db)));
+  }
   const table = dataTable({
     label: "Database yang bisa disalin",
     columns: [
-      { key: "select", label: "Pilih", cell: db => h("input", {
-        type: "checkbox", "aria-label": "Pilih " + db.name, checked: selected.has(db.id),
-        disabled: running || selected.size >= 25 && !selected.has(db.id),
-        onchange: e => {
-          if (e.target.checked) selected.set(db.id, db);
-          else selected.delete(db.id);
-          paintRows();
-          table.tbody.querySelector(`tr[data-id="${db.id}"] input`)?.focus();
-        },
-      }) },
+      { key: "select", label: "Pilih", cell: selection },
       { key: "name", label: "Database", cell: db => h("span", { class: "mono" }, db.name) },
       { key: "owner", label: "Pemilik", cell: db => db.owner },
-      { key: "status", label: "Status", cell: db => {
-        const job = results.get(db.id);
-        if (job?.state === "ready") return h("div", {}, "Salinan siap", h("div", { class: "mono muted pg-copy-target" }, job.container));
-        if (job?.state === "failed") return h("span", { class: "errtext" }, job.error);
-        return job?.state === "running" ? "Menyalin…" : job?.state === "queued" ? "Mengantre" : "Siap disalin";
-      } },
-      { key: "action", label: "Tindakan", cell: db => h("button", {
-        class: "btn sm", type: "button", disabled: running, "aria-label": `Migrasi ${db.name}`, onclick: () => choose([db]),
-      }, "Migrasi") },
+      { key: "status", label: "Status", cell: jobStatus },
+      { key: "action", label: "Tindakan", cell: migrate },
     ],
     rowAttrs: db => ({ "data-id": db.id }),
   });
@@ -55,21 +71,32 @@ export function postgresCopy() {
     h("header", {}, h("div", {}, h("h3", {}, "Migrasi PostgreSQL ke Docker"),
       h("p", {}, "Buat salinan dari database yang tercatat di Runova."))),
     h("div", { class: "bd migration-list" }, h("div", { class: "toolbar" }, searchControl, refresh, batch),
-      message, status, table.el, pages.el));
+      message, status, table.el, cards, feed.el, pages.el));
 
   function paintRows() {
     batch.textContent = selected.size ? `Migrasi terpilih (${selected.size}/25)` : "Migrasi terpilih";
     batch.disabled = running || selected.size === 0;
-    table.set(rows);
-    table.el.hidden = rows.length === 0;
+    cards.hidden = !phone.matches || !rows.length;
+    table.el.hidden = phone.matches || !rows.length;
+    if (phone.matches) cards.replaceChildren(...rows.map(databaseCard));
+    else table.set(rows);
   }
   paintRows();
 
-  async function reload() {
+  async function reload({ keepRows = false } = {}) {
     if (destroyed) return;
     const current = ++request;
+    const mobile = phone.matches;
+    const mobileOffset = offset;
+    const size = mobile ? PHONE_PAGE_SIZE : limit;
+    const currentQuery = query;
+    const fetch = async from => {
+      const data = await api.get(path + "?" + new URLSearchParams({ q: currentQuery, offset: from, limit: size }));
+      return { ...data, items: data.databases, offset: from, limit: size };
+    };
+    if (!keepRows) feed.reset();
     try {
-      const data = await api.get(path + "?" + new URLSearchParams({ q: query, offset, limit }));
+      const data = await fetch(mobileOffset);
       if (destroyed || current !== request) return;
       if (offset && offset >= data.total) {
         offset = Math.max(0, Math.floor((data.total - 1) / limit) * limit);
@@ -78,12 +105,14 @@ export function postgresCopy() {
       message.hidden = true;
       running = data.running;
       for (const job of data.jobs || []) results.set(job.database_id, job);
-      rows = data.databases;
+      if (!keepRows || !mobile) rows = data.items;
       status.textContent = running ? "Migrasi berjalan satu per satu di latar belakang."
         : !rows.length ? query ? "Tidak ada database yang cocok." : "Belum ada database yang dapat disalin." : "";
       pages.set({ total: data.total, offset, limit });
+      pages.el.classList.toggle("desktop-pager", mobile);
       paintRows();
-      if (running && !stop) stop = poll(reload, 3000);
+      if (mobile && !keepRows) feed.reset(data, fetch);
+      if (running && !stop) stop = poll(() => reload({ keepRows: true }), 3000);
       if (!running && stop) { stop(); stop = null; }
     } catch (e) {
       if (destroyed || current !== request) return;
@@ -109,5 +138,16 @@ export function postgresCopy() {
     });
   }
 
-  return { node, reload, destroy() { destroyed = true; stop?.(); } };
+  const resize = () => { offset = 0; void reload(); };
+  // An entrance through Server's Migration tab starts the listener alongside the first request.
+  function start() {
+    phone.addEventListener("change", resize);
+    return reload();
+  }
+  return { node, reload: start, destroy() {
+    destroyed = true;
+    phone.removeEventListener("change", resize);
+    feed.reset();
+    stop?.();
+  } };
 }

@@ -14,10 +14,11 @@ import (
 const mcpPrefix = "rnv_mcp_"
 
 var mcpName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,48}$`)
+var ErrMCPKeyName = errors.New("use 1–48 letters, numbers, underscores or hyphens for the connection name")
 
 func (s *Store) CreateMCPKey(ctx context.Context, user int64, name string, now time.Time) (string, error) {
 	if !mcpName.MatchString(name) {
-		return "", errors.New("use 1–48 letters, numbers, underscores or hyphens for the connection name")
+		return "", ErrMCPKeyName
 	}
 	var random [32]byte
 	rand.Read(random[:])
@@ -56,8 +57,8 @@ func (s *Store) RevokeMCPKey(ctx context.Context, user int64, name string) error
 }
 
 type MCPKey struct {
-	Name    string
-	Expires int64
+	Name    string `json:"name"`
+	Expires int64  `json:"expires"`
 }
 
 func (s *Store) MCPKeys(ctx context.Context, user int64, now time.Time) ([]MCPKey, error) {

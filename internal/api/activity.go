@@ -52,7 +52,7 @@ func (s *server) activity(w http.ResponseWriter, r *http.Request) {
 func (s *server) activitySearch(w http.ResponseWriter, r *http.Request) {
 	u := auth.FromContext(r.Context())
 	q := r.URL.Query()
-	f := store.ActivitySearch{WithActors: u.IsAdmin()}
+	f := store.ActivitySearch{WithActors: u.IsAdmin(), ItemsOnly: q.Get("items_only") == "1"}
 	ints := []struct {
 		name     string
 		min, max int64

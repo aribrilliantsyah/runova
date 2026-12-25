@@ -17,9 +17,11 @@ import { renderUsers } from "/assets/js/pages/users.js";
 import { renderUser, renderAccount } from "/assets/js/pages/user.js";
 import { renderTelegram } from "/assets/js/pages/telegram.js";
 import { renderServer } from "/assets/js/pages/server.js";
+import { renderMCP } from "/assets/js/pages/mcp.js";
+import { renderDashboard } from "/assets/js/pages/dashboard.js";
 
 const root = document.getElementById("root");
-const DEFAULT_ROUTE = "/apps";
+const DEFAULT_ROUTE = "/dashboard";
 const SESSION_ENDED = "Sesi berakhir, silakan masuk lagi";
 
 // view: which sidebar entry is current and which mobile chrome applies.
@@ -28,15 +30,17 @@ route("/projects/:id?", () => {}, { redirect: "/apps" });
 route("/canvas", () => {}, { redirect: "/apps" });
 route("/projects/:id/deploy", () => {}, { redirect: "/deploy" });
 route("/apps", renderApps, { view: "apps", crumb: [["package", "Aplikasi", "/apps"]] });
+route("/dashboard", renderDashboard, { view: "dashboard", crumb: [["activity", "Dashboard", "/dashboard"]] });
 route("/apps/:id/:tab?/:sub?", renderApp, { view: "app" });
 route("/account", renderAccount, { view: "account", crumb: [["container", "Registry", "/account"]] });
 route("/telegram", renderTelegram, { view: "account", crumb: [["bell", "Notifikasi Telegram", "/telegram"]] });
+route("/mcp", renderMCP, { view: "account", crumb: [["key-round", "MCP", "/mcp"]] });
 route("/deploy", renderDeploy, { view: "new", crumb: [["package", "Aplikasi", "/apps"], ["cloud-upload", "Deploy baru", "/deploy"]] });
 route("/databases", renderDatabases, { view: "db", crumb: [["database", "Database", "/databases"]] });
 route("/dbx", renderDBX, { view: "db", crumb: [["database", "Database", "/databases"]] });
 route("/activity", renderActivity, { view: "activity", crumb: [["history", "Aktivitas", "/activity"]] });
 route("/users", renderUsers, { view: "users", admin: true, crumb: [["users", "Pengguna", "/users"]] });
-route("/users/:id", renderUser, { view: "users", admin: true, crumb: [["users", "Pengguna", "/users"]] });
+route("/users/:id", renderUser, { view: "user", admin: true, crumb: [["users", "Pengguna", "/users"]] });
 route("/server/:section?", renderServer, { view: "server", admin: true, crumb: [["server", "Server", "/server"]] });
 
 let shell = null;
@@ -58,8 +62,8 @@ function showLogin(message = "") {
       session.setUser(user);
       const back = sessionStorage.getItem(api.RETURN_KEY);
       sessionStorage.removeItem(api.RETURN_KEY);
+      history.replaceState(history.state, "", back?.startsWith("#/") ? back : "#" + DEFAULT_ROUTE);
       showApp();
-      if (back && back.startsWith("#/")) location.hash = back;
     },
   });
 }
@@ -68,18 +72,15 @@ function showApp() {
   teardown();
   shell = ctx.shell = buildShell({ onLogout });
   root.replaceChildren(shell.root);
-  let lastMeta = null;
   stopRouter = start(shell.content, {
     before(meta) {
       if (meta.redirect) return meta.redirect;
-      if (meta.admin && !session.isAdmin()) return DEFAULT_ROUTE;
+      if (meta.admin && !session.isAdmin()) return "/apps";
       return null;
     },
     shown(meta) {
       shell.setView(meta.view);
       if (meta.crumb) shell.setCrumb(meta.crumb);
-      if (lastMeta !== meta) shell.content.scrollTop = 0;
-      lastMeta = meta;
       shell.refresh();
     },
     notFound() {

@@ -10,7 +10,7 @@ import { toast } from "/assets/js/toast.js";
 const UPDATE_COMMAND = "sudo runova update";
 const UPDATE_POLL_MS = 30 * 60 * 1000;
 
-const NAV_KEY = { apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", server: "server" };
+const NAV_KEY = { apps: "apps", app: "apps", new: "new", db: "db", activity: "activity", users: "users", user: "users", server: "server", dashboard: "dashboard" };
 
 /**
  * buildShell({onLogout}) → {root, content, setView, setCrumb, refresh, mbar, destroy}.
@@ -55,6 +55,7 @@ export function buildShell({ onLogout }) {
       h(
         "nav",
         { class: "nav", "aria-label": "Utama" },
+        navLink("dashboard", "/dashboard", "activity", "Dashboard"),
         navLink("apps", "/apps", "package", "Aplikasi", true),
         navLink("new", "/deploy", "cloud-upload", "Deploy baru"),
         navLink("db", "/databases", "database", "Database", true),
@@ -81,13 +82,15 @@ export function buildShell({ onLogout }) {
 
   const searchBtn = h("button", { class: "kbd", type: "button", "aria-label": "Cari aplikasi" }, icon("search"), "Cari aplikasi", h("kbd", {}, "Ctrl K"));
   const msearch = h("button", { class: "ibtn msearch", type: "button", "aria-label": "Cari aplikasi" }, icon("search"));
+  const mback = h("a", { class: "ibtn mback", href: "#/apps", "aria-label": "Kembali ke aplikasi" }, icon("arrow-left"));
   const bellCtl = bell();
 
   const top = h(
     "header",
     { class: "top" },
     h("span", { class: "mlogo", "aria-hidden": "true" }, logo("")),
-    h("a", { class: "ibtn mback", href: "#/apps", "aria-label": "Kembali ke aplikasi" }, icon("arrow-left")),
+    h("span", { class: "mobile-wordmark" }, "Runova"),
+    mback,
     collapseBtn,
     h("span", { class: "vsep dsk" }),
     crumb,
@@ -96,16 +99,16 @@ export function buildShell({ onLogout }) {
 
   const content = h("main", { class: "sheet", id: "content", tabindex: "-1" });
 
-  const bnLink = (key, href, ic, label, cls = "") =>
-    h("a", { href: `#${href}`, class: cls, "data-nav": key }, cls === "fab" ? h("span", { class: "fabic" }, icon(ic)) : icon(ic), h("span", {}, label));
-  const moreBtn = h("button", { class: "bn-more", type: "button", "aria-haspopup": "dialog" }, icon("ellipsis"), h("span", {}, "Lainnya"));
+  const bnLink = (key, href, ic, label) =>
+    h("a", { href: `#${href}`, "data-nav": key }, icon(ic), h("span", {}, label));
+  const moreBtn = h("button", { class: "bn-more", type: "button", "aria-haspopup": "dialog", "aria-controls": "mobile-more", "aria-expanded": "false" }, icon("ellipsis"), h("span", {}, "Lainnya"));
   const bnav = h(
     "nav",
     { class: "bnav", "aria-label": "Navigasi bawah" },
+    bnLink("dashboard", "/dashboard", "activity", "Dashboard"),
     bnLink("apps", "/apps", "package", "Aplikasi"),
     bnLink("db", "/databases", "database", "Database"),
-    bnLink("new", "/deploy", "plus", "Deploy", "fab"),
-    admin ? bnLink("users", "/users", "users", "Pengguna") : bnLink("activity", "/activity", "history", "Aktivitas"),
+    bnLink("new", "/deploy", "cloud-upload", "Deploy"),
     moreBtn,
   );
 
@@ -150,48 +153,66 @@ export function buildShell({ onLogout }) {
   refreshUpdate();
 
   // "Lainnya" bottom sheet
+  const compact = matchMedia("(max-width: 760px)");
   const sheetUsage = h("span", { class: "muted" });
   const sheetMem = bar(0);
   const sheetDisk = bar(0);
   const sheetMemPct = h("span", {}, "0%");
   const sheetDiskPct = h("span", {}, "0%");
-  const themeSw = h("span", { class: "sw", role: "switch", "aria-checked": String(session.isDark()), "aria-label": "Mode gelap" });
   const mitem = (ic, label, fn, cls = "") =>
-    h("button", { class: cls, type: "button", onclick: () => { closeSheet(); fn(); } }, icon(ic), label, cls === "danger" ? null : icon("chevron-right"));
-  const themeItem = h("button", { type: "button", onclick: () => { session.toggleTheme(); themeSw.setAttribute("aria-checked", String(session.isDark())); } }, icon("moon"), "Mode gelap", themeSw);
-  const mlist = h(
-    "div",
-    { class: "mlist" },
-    admin ? mitem("history", "Aktivitas", () => (location.hash = "#/activity")) : null,
-    admin ? mitem("server", "Server", () => (location.hash = "#/server")) : null,
-    themeItem,
-    mitem("key-round", "Ganti password", session.changePasswordDialog),
-    mitem("lock", "Authenticator (2FA)", session.authenticatorDialog),
-    mitem("log-out", "Keluar", onLogout, "danger"),
-  );
+    h("button", { class: cls, type: "button", onclick: () => { closeSheet(); fn(); } }, icon(ic), label);
+  const mroute = (href, ic, label) =>
+    h("a", { href: "#" + href, onclick: closeSheetQuiet }, icon(ic), h("span", {}, label));
+  const themeItem = h("button", { class: "mtheme", type: "button", role: "switch", "aria-checked": String(session.isDark()), onclick: () => {
+    session.toggleTheme();
+    themeItem.setAttribute("aria-checked", String(session.isDark()));
+  } }, icon("moon"), "Mode gelap", h("span", { class: "sw", "aria-hidden": "true" }));
+  const destinations = h("nav", { class: "mlist mgrid", "aria-label": "Halaman lainnya" },
+    admin ? mroute("/users", "users", "Pengguna") : null,
+    mroute("/activity", "history", "Aktivitas"),
+    admin ? mroute("/server", "server", "Server") : null,
+    mroute("/account", "container", "Registry"),
+    mroute("/mcp", "key-round", "Key MCP"),
+    mroute("/telegram", "bell", "Notifikasi Telegram"));
+  const closeMore = h("button", { class: "ibtn", type: "button", "aria-label": "Tutup Lainnya", onclick: closeSheet }, icon("x"));
   const mpanel = h(
     "div",
-    { class: "mpanel", role: "dialog", "aria-label": "Menu lainnya" },
-    h("div", { class: "grab" }),
-    h("div", { class: "acct-static acct" }, session.avatar(u), h("div", {}, h("b", {}, session.displayName()), h("span", { class: "sub" }, `${u.email || u.username} · ${admin ? "admin" : "pengguna"}`))),
-    h("div", { class: "usage" }, h("div", { class: "row1" }, h("b", {}, "Kuota kamu"), sheetUsage), h("div", { class: "mini" }, icon("memory-stick"), sheetMem, sheetMemPct, icon("hard-drive"), sheetDisk, sheetDiskPct)),
-    mlist,
+    { class: "mpanel", id: "mobile-more", role: "dialog", "aria-labelledby": "mobile-more-title" },
+    h("header", { class: "mpanel-head" }, h("h2", { id: "mobile-more-title" }, "Lainnya"), closeMore),
+    h("div", { class: "mpanel-body" },
+      destinations,
+      h("div", { class: "mlist mgrid-actions", role: "group", "aria-label": "Akun dan tampilan" }, themeItem,
+        mitem("key-round", "Ganti password", session.changePasswordDialog),
+        mitem("lock", "Authenticator (2FA)", session.authenticatorDialog),
+        mitem("log-out", "Keluar", onLogout, "danger")),
+      h("details", { class: "mquota" }, h("summary", {}, "Kuota kamu"),
+        h("div", { class: "mquota-body" }, sheetUsage,
+          h("div", { class: "mini" }, icon("memory-stick"), sheetMem, sheetMemPct, icon("hard-drive"), sheetDisk, sheetDiskPct)))),
   );
-  const sheet = h("div", { class: "msheet", hidden: true }, h("div", { class: "scrim", onclick: () => closeSheet() }), mpanel);
+  const sheet = h("div", { class: "msheet", hidden: true }, h("div", { class: "scrim", "aria-hidden": "true", onclick: closeSheet }), mpanel);
   function openSheet() {
+    const hash = location.hash.split("?")[0];
+    for (const link of destinations.querySelectorAll("a")) {
+      const href = link.getAttribute("href");
+      if (hash === href || hash.startsWith(href + "/")) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    themeItem.setAttribute("aria-checked", String(session.isDark()));
     sheet.hidden = false;
-    mpanel.querySelector("button").focus();
+    top.inert = content.inert = stalePanel.inert = upd.inert = true;
+    moreBtn.setAttribute("aria-expanded", "true");
+    mpanel.scrollTop = 0;
+    closeMore.focus({ preventScroll: true });
   }
   function closeSheet() {
-    sheet.hidden = true;
+    closeSheetQuiet();
     moreBtn.focus();
   }
-  moreBtn.addEventListener("click", openSheet);
-  sheet.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeSheet();
-  });
+  moreBtn.addEventListener("click", () => sheet.hidden ? openSheet() : closeSheet());
+  const onSheetResize = () => { if (!compact.matches && !sheet.hidden) closeSheetQuiet(); };
+  compact.addEventListener("change", onSheetResize);
 
-  const root = h("div", { class: "app", "data-view": "apps" }, side, main, sheet);
+  const root = h("div", { class: "app", "data-view": "dashboard" }, side, main, sheet);
 
   collapseBtn.addEventListener("click", () => {
     const on = root.classList.toggle("collapsed");
@@ -227,8 +248,14 @@ export function buildShell({ onLogout }) {
   searchBtn.addEventListener("click", search);
   msearch.addEventListener("click", search);
   const onKey = (e) => {
+    if (!sheet.hidden && e.key === "Escape") {
+      e.preventDefault();
+      closeSheet();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
+      if (!sheet.hidden) closeSheet();
       search();
     }
   };
@@ -271,18 +298,22 @@ export function buildShell({ onLogout }) {
 
   function setView(view) {
     root.dataset.view = view;
+    mback.href = view === "user" ? "#/users" : "#/apps";
+    mback.setAttribute("aria-label", view === "user" ? "Kembali ke pengguna" : "Kembali ke aplikasi");
     const key = NAV_KEY[view];
     for (const a of root.querySelectorAll("[data-nav]")) {
       if (a.dataset.nav === key) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     }
-    const more = view === "server" || (admin && view === "activity");
-    moreBtn.toggleAttribute("aria-current", more);
+    const more = view === "server" || view === "account" || view === "activity" || (admin && key === "users");
     if (more) moreBtn.setAttribute("aria-current", "page");
+    else moreBtn.removeAttribute("aria-current");
     closeSheetQuiet();
   }
   function closeSheetQuiet() {
     sheet.hidden = true;
+    top.inert = content.inert = stalePanel.inert = upd.inert = false;
+    moreBtn.setAttribute("aria-expanded", "false");
   }
 
   /** setCrumb([[icon|Node, label, href?], ...]) */
@@ -291,7 +322,7 @@ export function buildShell({ onLogout }) {
       crumb,
       ...items.flatMap(([ic, label, href], i) => [
         i ? h("span", { class: "sl", "aria-hidden": "true" }, "/") : null,
-        h("a", { href: `#${href || "/apps"}`, "aria-current": i === items.length - 1 ? "page" : null }, typeof ic === "string" ? icon(ic) : ic, label),
+        h("a", { href: `#${href || "/apps"}`, "aria-current": i === items.length - 1 ? "page" : null }, typeof ic === "string" ? icon(ic) : ic, h("span", { class: "crumb-label" }, label)),
       ]),
     );
     const last = items[items.length - 1];
@@ -316,6 +347,7 @@ export function buildShell({ onLogout }) {
       removeEventListener(api.STALE_PANEL, onStale);
       removeEventListener("keydown", onKey);
       removeEventListener("runova:theme", onTheme);
+      compact.removeEventListener("change", onSheetResize);
     },
   };
 }

@@ -122,6 +122,8 @@ try {
   step("search, level filter, stack traces, selection on the busy log");
   await page.goto(`${srv.url}/#/apps/${busy}/logs`);
   await page.waitForSelector("#biglog .ln");
+  // The backlog arrives in batches: search only once the line being searched for is there.
+  await page.waitForSelector("#biglog .ln:has-text('item 19999 not found')");
   await page.fill("input[aria-label='Cari di log']", "item 19999 not found");
   await page.waitForSelector("#biglog mark.on");
   check((await page.locator(".lv-count").innerText()).startsWith("1/"), "count");

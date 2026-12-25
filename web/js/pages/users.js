@@ -4,6 +4,7 @@ import { dialog } from "/assets/js/components/dialog.js";
 import { quotaForm } from "/assets/js/components/quotaform.js";
 import { dataTable, pager, searchBox, segFilter, emptyState, skeletonRows } from "/assets/js/components/list.js";
 import { readState, writeState } from "/assets/js/components/hashstate.js";
+import { mobileFeed, phoneList, PHONE_PAGE_SIZE } from "/assets/js/components/mobile-feed.js";
 import * as session from "/assets/js/session.js";
 import { toast } from "/assets/js/toast.js";
 
@@ -124,12 +125,30 @@ export async function renderUsers(root) {
   const table = dataTable({ columns, label: "Daftar pengguna", id: "userrows", cls: "users-t", sort: st.sort, order: st.order, onSort: (sort, order) => set({ sort, order }), rowAttrs: (u) => ({ "data-user": u.username }) });
   const pg = pager({ onPage: (off) => set({ page: String(Math.floor(off / Number(st.size)) + 1) }), onSize: (n) => set({ size: String(n) }), unit: "pengguna" });
   const listBox = h("div", { class: "lbody" }, table.el);
+  const phone = phoneList();
+  const cards = h("ul", { class: "mobile-records", "aria-label": "Daftar pengguna" });
+  const feed = mobileFeed(items => cards.append(...items.map(userCard)));
+
+  function userCard(u) {
+    const item = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+    const more = h("button", { class: "ibtn", type: "button", "aria-label": `Lainnya untuk ${u.username}`, "aria-haspopup": "menu", onclick: () => menu(u, more) }, icon("ellipsis"));
+    return h("li", { class: "mobile-record", "data-user": u.username },
+      h("header", {},
+        h("span", { class: "av", "aria-hidden": "true" }, initials(u)),
+        h("div", { class: "record-name" }, h("a", { href: `#/users/${u.id}` }, name(u)), h("small", {}, u.display_name ? u.username : u.email || null)),
+        h("span", { class: "chip" }, u.role === "admin" ? "Admin" : "Pengguna")),
+      h("dl", { class: "record-stats" },
+        item("Aplikasi", `${u.usage.apps} / ${u.quota.apps}`),
+        item("Database", `${u.usage.databases} / ${u.quota.databases}`),
+        item("Memori", `${u.usage.memory_mb} / ${u.quota.memory_mb} MB`)),
+      h("footer", {}, h("button", { class: "btn", type: "button", "aria-label": `Kuota ${u.username}`, onclick: () => quotaDialog(u) }, "Kuota"), more));
+  }
 
   root.append(
     h(
       "section",
       { class: "lpage" },
-      h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Pengguna"), h("p", {}, "Admin mendaftarkan pengguna dan menentukan kuota. Pengguna membagi kuota ke aplikasinya sendiri.")), h("div", { class: "acts" }, addBtn)),
+      h("div", { class: "ph" }, h("div", {}, h("h1", {}, "Pengguna"), h("p", {}, "Kelola akun dan kuota pengguna.")), h("div", { class: "acts" }, addBtn)),
       h("div", { class: "pb" }, h("section", { class: "card lcard" }, h("div", { class: "ltools utools" }, search.el, roles.el, resetBtn, h("span", { class: "spacer" }), sortSel), listBox, pg.el)),
     ),
   );
@@ -137,12 +156,20 @@ export async function renderUsers(root) {
   async function load() {
     const my = ++req;
     const size = Number(st.size);
-    const qs = new URLSearchParams({ sort: st.sort, order: st.order, limit: String(size), offset: String((Math.max(1, Number(st.page) || 1) - 1) * size) });
+    const mobile = phone.matches;
+    const qs = new URLSearchParams({ sort: st.sort, order: st.order, limit: String(mobile ? PHONE_PAGE_SIZE : size), offset: String((Math.max(1, Number(st.page) || 1) - 1) * size) });
     if (st.q) qs.set("q", st.q);
     if (st.role) qs.set("role", st.role);
-    if (!page) table.tbody.replaceChildren(...skeletonRows(6, columns.length));
+    const fetch = (offset) => {
+      qs.set("offset", String(offset));
+      return api.get(`/api/users?${qs}`);
+    };
+    feed.reset();
+    pg.el.classList.toggle("desktop-pager", mobile);
+    if (mobile) listBox.replaceChildren(h("div", { class: "loading", role: "status" }, "Memuat pengguna…"));
+    else if (!page) table.tbody.replaceChildren(...skeletonRows(6, columns.length));
     try {
-      const p = await api.get(`/api/users?${qs}`);
+      const p = await fetch(Number(qs.get("offset")));
       if (my !== req) return;
       if (p.total && !p.items.length && Number(st.page) > 1) {
         set({ page: String(Math.ceil(p.total / size)) }, { replace: true });
@@ -151,7 +178,7 @@ export async function renderUsers(root) {
       page = p;
       roles.set(st.role, { "": p.roles.all, admin: p.roles.admin, user: p.roles.user });
       if (!st.q && !st.role) document.querySelector('[data-count="users"]')?.replaceChildren(String(p.total));
-      paint();
+      paint(mobile, fetch);
     } catch (e) {
       if (my !== req) return;
       page = null;
@@ -160,7 +187,7 @@ export async function renderUsers(root) {
     }
   }
 
-  function paint() {
+  function paint(mobile, fetch) {
     const filtered = Boolean(st.q || st.role);
     resetBtn.hidden = !filtered;
     pg.set({ total: page.total, offset: page.offset, limit: page.limit });
@@ -172,8 +199,14 @@ export async function renderUsers(root) {
       );
       return;
     }
-    listBox.replaceChildren(table.el);
-    table.set(page.items);
+    if (mobile) {
+      cards.replaceChildren(...page.items.map(userCard));
+      listBox.replaceChildren(cards, feed.el);
+      feed.reset(page, fetch);
+    } else {
+      listBox.replaceChildren(table.el);
+      table.set(page.items);
+    }
   }
 
   function menu(u, anchor) {
@@ -310,12 +343,17 @@ export async function renderUsers(root) {
   }
 
   addBtn.addEventListener("click", addDialog);
+  phone.addEventListener("change", update);
   await update();
   return {
     update: () => {
       update();
       return true;
     },
-    cleanup: () => req++,
+    cleanup() {
+      req++;
+      phone.removeEventListener("change", update);
+      feed.reset();
+    },
   };
 }

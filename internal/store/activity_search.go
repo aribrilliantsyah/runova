@@ -168,6 +168,7 @@ type ActivitySearch struct {
 	Offset      int
 	TZOffsetMin int  // the client's UTC offset (UTC+7 = 420), for day-aligned buckets
 	WithActors  bool // include the actor facet (admins only)
+	ItemsOnly   bool // omit facets and histogram for continuation pages
 }
 
 type FacetCount struct {
@@ -318,7 +319,11 @@ func (s *Store) SearchActivity(ctx context.Context, f ActivitySearch) (ActivityR
 	}
 
 	var oldest, newest int64
-	if err := s.db.QueryRowContext(ctx,
+	if f.ItemsOnly {
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM activity`+where, args...).Scan(&res.Total); err != nil {
+			return fail(err)
+		}
+	} else if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*), COALESCE(SUM(action IN (`+failedList()+`)), 0), COALESCE(MIN(at), 0), COALESCE(MAX(at), 0) FROM activity`+where, args...).
 		Scan(&res.Total, &res.Facets.Outcome.Failed, &oldest, &newest); err != nil {
 		return fail(err)
@@ -341,6 +346,9 @@ func (s *Store) SearchActivity(ctx context.Context, f ActivitySearch) (ActivityR
 	}
 	if err := rows.Err(); err != nil {
 		return fail(err)
+	}
+	if f.ItemsOnly {
+		return res, nil
 	}
 
 	if res.Facets.Action, err = s.facet(ctx, "action", where, args); err != nil {

@@ -65,12 +65,12 @@ try {
 
   step("narrow screens");
   await page.setViewportSize({ width: 360, height: 800 });
-  for (const p of ["telegram", "server"]) {
+  for (const p of ["telegram", "server/integrations"]) {
     await page.goto(`${srv.url}/#/${p}`);
-    await page.waitForSelector(p === "server" ? "#tg-bot" : "#tg-off");
+    await page.waitForSelector(p === "telegram" ? "#tg-off" : "#tg-bot");
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(over <= 0, `${p} scrolls sideways by ${over}px`);
-    await shot(`${p}-360`);
+    await shot(`${p.replace("/", "-")}-360`);
   }
 
   step("disconnect, then remove the bot");
