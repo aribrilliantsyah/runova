@@ -295,8 +295,10 @@ pass "0.0.2-systest terpasang tanpa password baru; kunci, password admin, data d
 scenario "6 restart layanan"
 if ((PG_DOCKER)); then
 	in_box docker restart "$PG_CONTAINER" >/dev/null
+	in_box systemctl restart runova caddy
+else
+	in_box systemctl restart runova caddy postgresql
 fi
-in_box systemctl restart "${SERVICES[@]}"
 for _ in $(seq 90); do
 	[[ $(curl -sk -m 3 -o /dev/null -w '%{http_code}' "$PANEL/api/me") =~ ^(200|401)$ ]] && break
 	sleep 1
