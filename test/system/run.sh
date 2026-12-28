@@ -324,7 +324,10 @@ for _ in $(seq 120); do
 	[[ $(in_box systemctl is-system-running 2>/dev/null || true) =~ ^(running|degraded)$ ]] && break
 	sleep 1
 done
-[[ $(box_ip) == "$IP" ]] || fail "IP container berubah setelah reboot: $(box_ip) != $IP"
+# Docker can assign the outer test container a different address on restart.
+IP=$(box_ip)
+[[ -n $IP ]] || fail "container tidak mendapat IP setelah reboot"
+PANEL="https://$IP:8443"
 for svc in "${SERVICES[@]}"; do
 	[[ $(in_box systemctl is-active "$svc") == active ]] || fail "$svc tidak aktif setelah reboot"
 done
@@ -333,6 +336,8 @@ for _ in $(seq 120); do
 	sleep 1
 done
 req "$ADMIN_JAR" POST /api/login "$(jq -nc --arg p "$ADMIN_PASSWORD" '{username: "admin", password: $p}')"
+expect 200
+req "$BUDI_JAR" POST /api/login "$(jq -nc --arg p "$BUDI_PASSWORD" '{username: "budi", password: $p}')"
 expect 200
 [[ $(curl_ok "http://$IP:$IP_PORT/db?add=1" 120) == rows=3 ]] || fail "aplikasi tidak hidup lagi setelah reboot (rows=3 diharapkan)"
 wait_app "$BUDI_JAR" "$APP_ID"
