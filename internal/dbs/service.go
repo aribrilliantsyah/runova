@@ -130,7 +130,7 @@ func (s *Service) pgFail(ctx context.Context, what string, err error) error {
 	if errors.Is(err, pg.ErrInvalid) {
 		return invalid("%v", err)
 	}
-	if perr := s.PG.Ping(context.WithoutCancel(ctx)); perr != nil {
+	if s.PGDown(context.WithoutCancel(ctx)) {
 		slog.Warn("postgres unreachable", "op", what, "err", err)
 		return ErrPGDown
 	}
@@ -194,12 +194,18 @@ func (s *Service) ensureRole(ctx context.Context, u store.User) error {
 // OnUserCreated creates the user's PostgreSQL role with a random password
 // and stores the password sealed.
 func (s *Service) OnUserCreated(ctx context.Context, u store.User) error {
+	if s.PG == nil {
+		return nil
+	}
 	defer s.lockRole(u.Username)()
 	return s.ensureRole(ctx, u)
 }
 
 // OnQuotaChanged applies the user's connection quota to the role.
 func (s *Service) OnQuotaChanged(ctx context.Context, u store.User) error {
+	if s.PG == nil {
+		return nil
+	}
 	defer s.lockRole(u.Username)()
 	if err := s.PG.SetConnLimit(ctx, u.Username, u.Quota.PGConnections); err != nil {
 		return s.pgFail(ctx, "set connection limit of "+u.Username, err)
@@ -210,6 +216,9 @@ func (s *Service) OnQuotaChanged(ctx context.Context, u store.User) error {
 // OnUserDeleted drops the role with all its databases and removes the
 // backups of those databases.
 func (s *Service) OnUserDeleted(ctx context.Context, username string) error {
+	if s.PG == nil {
+		return nil
+	}
 	defer s.lockRole(username)()
 	if err := s.PG.DropRole(ctx, username); err != nil {
 		return s.pgFail(ctx, "drop role "+username, err)
@@ -244,7 +253,7 @@ func (s *Service) ReconcileRoles(ctx context.Context) error {
 }
 
 // PGDown reports whether PostgreSQL is unreachable.
-func (s *Service) PGDown(ctx context.Context) bool { return s.PG.Ping(ctx) != nil }
+func (s *Service) PGDown(ctx context.Context) bool { return s.PG == nil || s.PG.Ping(ctx) != nil }
 
 // Create makes a database named "<username>_<suffix>" for the user.
 func (s *Service) Create(ctx context.Context, u store.User, suffix string) (store.Database, error) {
@@ -252,12 +261,15 @@ func (s *Service) Create(ctx context.Context, u store.User, suffix string) (stor
 }
 
 func (s *Service) CreateInProject(ctx context.Context, u store.User, suffix string, projectID *int64) (store.Database, error) {
-	return s.CreateWithEngine(ctx, u, suffix, projectID, HostEngine)
+	return s.CreateWithEngine(ctx, u, suffix, projectID, "")
 }
 
 func (s *Service) CreateWithEngine(ctx context.Context, u store.User, suffix string, projectID *int64, engine string) (store.Database, error) {
 	if engine == "" {
 		engine = HostEngine
+		if s.PG == nil {
+			engine = PostgresDockerEngine
+		}
 	}
 	name, err := pg.DBName(u.Username, suffix)
 	if err != nil {
@@ -269,7 +281,7 @@ func (s *Service) CreateWithEngine(ctx context.Context, u store.User, suffix str
 	if err != nil {
 		return store.Database{}, err
 	}
-	if engine == HostEngine && settings.PostgreSQLCreateDisabled {
+	if engine == HostEngine && (s.PG == nil || settings.PostgreSQLCreateDisabled) {
 		return store.Database{}, invalid("Admin menonaktifkan pembuatan database PostgreSQL baru")
 	}
 	existing, err := s.Store.DatabasesByUser(ctx, u.ID)
@@ -326,6 +338,22 @@ type DBView struct {
 	CreatedAt   int64    `json:"created_at"`
 }
 
+func (s *Service) hostDatabaseStats(ctx context.Context, username string) map[string]pg.DBInfo {
+	if s.PG == nil {
+		return nil
+	}
+	infos, err := s.PG.Databases(ctx, username)
+	if err != nil {
+		slog.Warn("list postgres databases", "user", username, "err", err)
+		return nil
+	}
+	live := make(map[string]pg.DBInfo, len(infos))
+	for _, info := range infos {
+		live[info.Name] = info
+	}
+	return live
+}
+
 // List returns the user's databases. Size and connections are 0 when
 // PostgreSQL cannot be asked; PGDown tells the caller why.
 func (s *Service) List(ctx context.Context, u store.User) ([]DBView, error) {
@@ -341,14 +369,7 @@ func (s *Service) List(ctx context.Context, u store.User) ([]DBView, error) {
 	for _, l := range links {
 		apps[l.DatabaseID] = append(apps[l.DatabaseID], l.AppName)
 	}
-	live := map[string]pg.DBInfo{}
-	if infos, err := s.PG.Databases(ctx, u.Username); err == nil {
-		for _, i := range infos {
-			live[i.Name] = i
-		}
-	} else {
-		slog.Warn("list postgres databases", "user", u.Username, "err", err)
-	}
+	live := s.hostDatabaseStats(ctx, u.Username)
 	out := make([]DBView, 0, len(dbs))
 	for _, d := range dbs {
 		v := DBView{ID: d.ID, Name: d.Name, Apps: apps[d.ID], CreatedAt: d.CreatedAt, ProjectID: d.ProjectID, Engine: d.Engine}
@@ -385,6 +406,9 @@ func (s *Service) Delete(ctx context.Context, u store.User, dbID int64, confirm 
 		return err
 	}
 	if d.Engine == HostEngine {
+		if s.PG == nil {
+			return ErrPGDown
+		}
 		unlock := s.lockRole(u.Username)
 		err = s.PG.DropDatabase(ctx, d.Name)
 		unlock()
@@ -460,6 +484,9 @@ func (s *Service) Connection(ctx context.Context, u store.User, dbID int64, reve
 }
 
 func (s *Service) rolePassword(ctx context.Context, userID int64) (string, error) {
+	if s.PG == nil {
+		return "", ErrPGDown
+	}
 	sealed, err := s.Store.PGPassword(ctx, userID)
 	if err != nil {
 		return "", err
@@ -503,6 +530,9 @@ func (s *Service) Port() int { return s.port() }
 // failure leaves both unchanged. Owners of apps that use the user's
 // databases are told to redeploy.
 func (s *Service) RotatePassword(ctx context.Context, u store.User) error {
+	if s.PG == nil {
+		return ErrPGDown
+	}
 	password, err := randomPassword()
 	if err != nil {
 		return err

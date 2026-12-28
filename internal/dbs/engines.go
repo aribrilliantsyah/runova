@@ -17,7 +17,10 @@ import (
 	"runova/internal/store"
 )
 
-const HostEngine = "postgres-host"
+const (
+	HostEngine           = "postgres-host"
+	PostgresDockerEngine = "postgres-docker"
+)
 
 type Engine struct {
 	ID          string `json:"id"`
@@ -32,7 +35,7 @@ type Engine struct {
 }
 
 var dockerEngines = []Engine{
-	{ID: "postgres-docker", Name: "PostgreSQL Docker", Image: "docker.io/library/postgres:18-bookworm", port: 5432, volume: "/var/lib/postgresql", passwordVar: "POSTGRES_PASSWORD", client: "psql"},
+	{ID: PostgresDockerEngine, Name: "PostgreSQL Docker", Image: "docker.io/library/postgres:18-bookworm", port: 5432, volume: "/var/lib/postgresql", passwordVar: "POSTGRES_PASSWORD", client: "psql"},
 	{ID: "mariadb", Name: "MariaDB", Image: "docker.io/library/mariadb:11.4", port: 3306, volume: "/var/lib/mysql", passwordVar: "MARIADB_ROOT_PASSWORD", client: "mariadb"},
 	{ID: "mysql", Name: "MySQL", Image: "docker.io/library/mysql:8.4", port: 3306, volume: "/var/lib/mysql", passwordVar: "MYSQL_ROOT_PASSWORD", client: "mysql"},
 }
@@ -48,7 +51,7 @@ func (e Engine) container() string {
 	}
 	return "runova-db-" + e.ID
 }
-func (e Engine) postgres() bool { return e.ID == "postgres-docker" }
+func (e Engine) postgres() bool { return e.ID == PostgresDockerEngine }
 
 func (m *Engines) docker(ctx context.Context, input io.Reader, env []string, args ...string) ([]byte, error) {
 	host := m.DockerHost
@@ -65,6 +68,10 @@ func (m *Engines) docker(ctx context.Context, input io.Reader, env []string, arg
 }
 
 type engineState struct {
+	ID, Image, ImageRef string
+	Mounts              []struct {
+		Type, Name, Destination string
+	}
 	Running bool
 	Labels  map[string]string
 	Ports   map[string][]struct{ HostIP, HostPort string }
@@ -72,7 +79,7 @@ type engineState struct {
 
 func (m *Engines) inspect(ctx context.Context, e Engine) (engineState, error) {
 	var st engineState
-	out, err := m.docker(ctx, nil, nil, "inspect", "--type", "container", "-f", `{"Running":{{.State.Running}},"Labels":{{json .Config.Labels}},"Ports":{{json .NetworkSettings.Ports}}}`, e.container())
+	out, err := m.docker(ctx, nil, nil, "inspect", "--type", "container", "-f", `{"ID":{{json .Id}},"Image":{{json .Image}},"ImageRef":{{json .Config.Image}},"Mounts":{{json .Mounts}},"Running":{{.State.Running}},"Labels":{{json .Config.Labels}},"Ports":{{json .NetworkSettings.Ports}}}`, e.container())
 	if err != nil {
 		return st, err
 	}
@@ -84,6 +91,10 @@ func (m *Engines) endpoint(ctx context.Context, e Engine) (host string, port int
 	if err != nil || !st.Running || st.Labels["id.runova.db-engine"] != e.ID {
 		return "", 0, invalid("Engine database belum siap")
 	}
+	return e.privateBinding(st)
+}
+
+func (e Engine) privateBinding(st engineState) (string, int, error) {
 	bindings := st.Ports[strconv.Itoa(e.port)+"/tcp"]
 	if len(bindings) != 1 {
 		return "", 0, invalid("Pemetaan port engine tidak valid")
@@ -154,14 +165,17 @@ func (m *Engines) Setup(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	port := net.JoinHostPort(ip.String(), "") + ":" + strconv.Itoa(e.port)
-	if _, err := m.docker(ctx, nil, []string{e.passwordVar + "=" + password}, "run", "-d", "--name", e.container(),
-		"--label", "id.runova.db-engine="+id, "--restart", "unless-stopped", "--memory", "768m",
-		"--mount", "type=volume,source="+e.container()+",target="+e.volume, "-p", port,
-		"--env", e.passwordVar, e.Image); err != nil {
+	mapping := net.JoinHostPort(ip.String(), "") + ":" + strconv.Itoa(e.port)
+	args := append([]string{"run", "-d"}, e.containerArgs(e.container(), mapping)...)
+	if _, err := m.docker(ctx, nil, []string{e.passwordVar + "=" + password}, append(args, "--env", e.passwordVar, e.Image)...); err != nil {
 		return invalid("Gagal menyiapkan engine Docker. Periksa image, ruang disk, dan akses Docker.")
 	}
 	return m.waitReady(ctx, e)
+}
+
+func (e Engine) containerArgs(name, mapping string) []string {
+	return []string{"--name", name, "--label", "id.runova.db-engine=" + e.ID, "--restart", "unless-stopped",
+		"--memory", "768m", "--mount", "type=volume,source=" + e.container() + ",target=" + e.volume, "-p", mapping}
 }
 
 func (m *Engines) waitReady(ctx context.Context, e Engine) error {

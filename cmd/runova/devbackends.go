@@ -103,6 +103,9 @@ func newCaddyLoader(cfg config.Config) (caddy.Loader, api.Check) {
 // postgresCheck probes PostgreSQL through the service's admin connection.
 func postgresCheck(svc *dbs.Service) api.Check {
 	return func(ctx context.Context) (string, error) {
+		if svc.PG == nil {
+			return svc.Engines.PostgresVersion(ctx)
+		}
 		if v, ok := svc.PG.(interface {
 			Version(context.Context) (string, error)
 		}); ok {

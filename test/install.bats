@@ -41,16 +41,38 @@ run_all_steps() {
 
 line_of() { grep -n -m1 -- "$1" "$CALLS" | cut -d: -f1; }
 
-@test "rejects non-ubuntu-26.04" {
-	os_release 24.04
+@test "rejects unsupported Ubuntu releases" {
+	os_release 22.04
 	run check_os
 	[ "$status" -ne 0 ]
-	[[ "$output" == *"Ubuntu Server 26.04"* ]]
+	[[ "$output" == *"Ubuntu Server 24.04 and 26.04"* ]]
 }
 
 @test "accepts ubuntu 26.04 on x86_64" {
-	run check_os
+	check_os
+	[ "$PG_MAJOR" = 18 ]
+}
+
+@test "ubuntu 24.04 uses the PostgreSQL 16 package, cluster, environment and service path" {
+	os_release 24.04
+	check_os
+	[ "$PG_MAJOR" = 16 ]
+	mkdir -p "$PG_ETC"
+	cp "$RUNOVA_ROOT/etc/postgresql/18/main/pg_hba.conf" "$PG_ETC/pg_hba.conf"
+
+	run run_all_steps
 	[ "$status" -eq 0 ]
+	grep -q 'apt-get install -y docker.io caddy postgresql-16 ufw jq curl' "$CALLS"
+	grep -q '^psql --cluster 16/main ' "$CALLS"
+	grep -q '^include_dir pg_hba.d$' "$PG_ETC/pg_hba.conf"
+	grep -q '^RUNOVA_PG_HBA=/etc/postgresql/16/main/pg_hba.d/runova.conf$' "$ENV_FILE"
+	grep -q '^ReadWritePaths=/var/lib/runova /etc/postgresql/16/main/pg_hba.d$' "$UNIT"
+	[ ! -e "$RUNOVA_ROOT/etc/postgresql/18/main/pg_hba.d" ]
+
+	run run_all_steps
+	[ "$status" -eq 0 ]
+	[[ "$output" != *"Password"* ]]
+	[ "$(grep -c '^include_dir pg_hba.d$' "$PG_ETC/pg_hba.conf")" -eq 1 ]
 }
 
 @test "rejects other architectures" {
@@ -561,4 +583,42 @@ progress() {
 	touch "$RUNOVA_ROOT/.installed/caddy"
 	missing_packages
 	[ "${MISSING[*]}" = "docker.io postgresql-18 ufw jq curl" ]
+}
+
+@test "missing apt PostgreSQL bootstraps Docker only on a fresh install" {
+	os_release 24.04
+	check_os
+	export POSTGRES_CANDIDATE='(none)'
+	run run_all_steps
+	[ "$status" -eq 0 ]
+	grep -q '^apt-get install -y docker.io caddy ufw jq curl$' "$CALLS"
+	grep -q '^runova db setup-postgres$' "$CALLS"
+	grep -q '^RUNOVA_POSTGRES_MODE=docker$' "$ENV_FILE"
+	grep -q '^ReadWritePaths=/var/lib/runova$' "$UNIT"
+	! grep -q 'postgresql.service' "$UNIT"
+	! grep -Eq '^(psql |ufw allow 5432/tcp)' "$CALLS"
+
+	export POSTGRES_CANDIDATE=16.16
+	run run_all_steps
+	[ "$status" -eq 0 ]
+	[ "$(grep -c '^runova db setup-postgres$' "$CALLS")" -eq 1 ]
+	! grep -q 'apt-get install .*postgresql-16' "$CALLS"
+}
+
+@test "--postgres-docker skips the available host package" {
+	parse_args --yes --postgres-docker
+	run run_steps
+	[ "$status" -eq 0 ]
+	grep -q '^runova db setup-postgres$' "$CALLS"
+	! grep -q 'apt-get install .*postgresql' "$CALLS"
+}
+
+@test "--postgres-docker refuses to change an existing host installation" {
+	run run_all_steps
+	[ "$status" -eq 0 ]
+	parse_args --yes --postgres-docker
+	run run_steps
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"uses PostgreSQL host"* ]]
+	! grep -q '^runova db setup-postgres$' "$CALLS"
 }

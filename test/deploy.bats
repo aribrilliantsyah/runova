@@ -100,12 +100,18 @@ probe() {
 	! grep -q '^scp ' "$CALLS"
 }
 
-@test "a server that is not Ubuntu 26.04 is refused with what to do" {
-	SSH_PROBE=$(probe ubuntu 24.04) run "$DEPLOY" --version 1.0.0 admin@host
+@test "an unsupported Ubuntu release is refused with what to do" {
+	SSH_PROBE=$(probe ubuntu 22.04) run "$DEPLOY" --version 1.0.0 admin@host
 	[ "$status" -ne 0 ]
-	[[ "$output" == *"Ubuntu Server 26.04"* ]]
-	[[ "$output" == *"24.04"* ]]
+	[[ "$output" == *"Ubuntu Server 24.04 and 26.04"* ]]
+	[[ "$output" == *"22.04"* ]]
 	! grep -q '^scp ' "$CALLS"
+}
+
+@test "Ubuntu 24.04 passes the OS gate and reaches the sudo check" {
+	SSH_PROBE=$(probe ubuntu 24.04 x86_64 1000 none) run "$DEPLOY" --version 1.0.0 admin@host
+	[ "$status" -ne 0 ]
+	[[ "$output" == *"usermod -aG sudo admin"* ]]
 }
 
 @test "another distribution is refused" {
@@ -131,7 +137,7 @@ probe() {
 
 @test "the probe reuses the connection options: port, identity and RUNOVA_SSH_OPTS" {
 	touch "$BATS_TEST_TMPDIR/id"
-	SSH_PROBE=$(probe ubuntu 24.04) RUNOVA_SSH_OPTS="-o ProxyJump=bastion" \
+	SSH_PROBE=$(probe ubuntu 24.04 x86_64 1000 none) RUNOVA_SSH_OPTS="-o ProxyJump=bastion" \
 		run "$DEPLOY" --version 1.0.0 -p 2200 -i "$BATS_TEST_TMPDIR/id" admin@host
 	grep -qE '^ssh .*-o ProxyJump=bastion .*-p 2200 -i '"$BATS_TEST_TMPDIR"'/id admin@host' "$CALLS"
 }

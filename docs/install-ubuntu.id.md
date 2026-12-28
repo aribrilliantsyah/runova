@@ -1,12 +1,12 @@
-# Memasang Runova di Ubuntu Server 26.04
+# Memasang Runova di Ubuntu Server 24.04 dan 26.04
 
 [English](install-ubuntu.md) · **Bahasa Indonesia**
 
-Panduan untuk admin server, dari server kosong sampai panel berjalan. Kalau hanya butuh versi singkat, [README](../README.id.md#pasang) punya langkah pasang yang ringkas; halaman ini menambahkan detailnya: ukuran server, firewall, DNS, cadangan, dan pemecahan masalah. Hasil akhirnya: panel Runova berjalan di server Anda, lengkap dengan Docker, Caddy (HTTPS otomatis), dan PostgreSQL 18, siap dipakai pengguna untuk men-deploy aplikasi.
+Panduan untuk admin server, dari server kosong sampai panel berjalan. Kalau hanya butuh versi singkat, [README](../README.id.md#pasang) punya langkah pasang yang ringkas; halaman ini menambahkan detailnya: ukuran server, firewall, DNS, cadangan, dan pemecahan masalah. Hasil akhirnya: panel Runova berjalan di server Anda, lengkap dengan Docker, Caddy (HTTPS otomatis), dan PostgreSQL, siap dipakai pengguna untuk men-deploy aplikasi.
 
 ## 1. Spesifikasi server
 
-Runova hanya mendukung **Ubuntu Server 26.04 LTS, amd64**, dipasang polos (belum ada Docker, Caddy, atau PostgreSQL yang Anda atur sendiri).
+Runova mendukung **Ubuntu Server 24.04 dan 26.04 LTS, amd64**, dipasang polos (belum ada Docker, Caddy, atau PostgreSQL yang Anda atur sendiri).
 
 | | Minimum | Disarankan |
 |---|---|---|
@@ -92,11 +92,14 @@ Installer menampilkan apa yang akan dilakukan dan bertanya **Continue? [y/N]** (
 | `--port <n>` | panel di `https://<IP>:<n>` (bawaan 8443; bukan 2019, 5432, 7070, 20000-20999) |
 | `--public-ip <ip>` | IP publik server (dipakai panduan domain dan detail koneksi database) |
 | `--trusted-proxy <ip/cidr>` | IP nginx di depan Runova yang `X-Forwarded-For`-nya dipercaya; bisa diulang ([panduan](nginx-front-proxy.id.md)) |
+| `--postgres-docker` | siapkan PostgreSQL 18 terkelola di Docker saat instalasi baru |
 | `--skip-firewall` | jangan menyentuh `ufw` (firewall diatur di tempat lain) |
 | `--yes` | tanpa pertanyaan (untuk otomasi, misalnya cloud-init) |
 | `--version x.y.z` | pasang versi tertentu, bukan yang terbaru (opsi `get.sh`) |
 
 `--domain` dan `--port` tidak bisa bersamaan. Tanpa keduanya, bawaannya `--port 8443`.
+
+Pada server baru, installer memakai PostgreSQL 16 dari apt di Ubuntu 24.04 dan PostgreSQL 18 dari apt di Ubuntu 26.04. Jika paketnya tidak tersedia, installer otomatis menyiapkan PostgreSQL 18 bersama di Docker dan mengaktifkan pembuatan database. Tambahkan `--postgres-docker` untuk langsung memakai Docker. Mode Docker memakai alamat privat dan tidak perlu membuka port 5432 dari luar. Instalasi Runova yang sudah ada mempertahankan backend PostgreSQL-nya.
 
 **Catat password admin yang tercetak di akhir.** Password itu hanya ditampilkan sekali. Contoh keluaran:
 
@@ -136,9 +139,9 @@ Untuk mencoba perubahan yang belum dirilis, dari checkout source Runova (butuh G
 scripts/deploy.sh admin@IP-SERVER --domain panel.contoh.id
 ```
 
-Skrip ini memeriksa SSH, Ubuntu 26.04 amd64, dan `sudo` di server; membangun rilis lokal; menyalinnya; lalu menjalankan installer yang sama. Opsi tambahan: `--version`, `-p/--ssh-port`, `-i/--identity`, dan `RUNOVA_SSH_OPTS` (misalnya `RUNOVA_SSH_OPTS="-o ProxyJump=bastion"`).
+Skrip ini memeriksa SSH, Ubuntu 24.04 atau 26.04 amd64, dan `sudo` di server; membangun rilis lokal; menyalinnya; lalu menjalankan installer yang sama. Opsi tambahan: `--version`, `-p/--ssh-port`, `-i/--identity`, dan `RUNOVA_SSH_OPTS` (misalnya `RUNOVA_SSH_OPTS="-o ProxyJump=bastion"`).
 
-Installer memasang `docker.io`, `caddy`, `postgresql-18`, `ufw`, `jq`, dan `curl` dari apt Ubuntu; membuat user `runova`, kunci enkripsi, dan layanan systemd; mengatur Caddy dan PostgreSQL; membuka port di `ufw` (SSH diizinkan lebih dulu sebelum `ufw` diaktifkan); lalu menjalankan `runova check`. Daftar perubahan yang dibuat installer ada di [Operasional](operations.id.md#detail-installer); soal domain lihat [Domain dan HTTPS](domains.id.md).
+Installer memasang `docker.io`, `caddy`, PostgreSQL host (16 pada 24.04, 18 pada 26.04), `ufw`, `jq`, dan `curl` dari apt Ubuntu; membuat user `runova`, kunci enkripsi, dan layanan systemd; mengatur Caddy dan PostgreSQL; membuka port di `ufw` (SSH diizinkan lebih dulu sebelum `ufw` diaktifkan); lalu menjalankan `runova check`. Daftar perubahan yang dibuat installer ada di [Operasional](operations.id.md#detail-installer); soal domain lihat [Domain dan HTTPS](domains.id.md).
 
 ## 6. Setelah instalasi
 

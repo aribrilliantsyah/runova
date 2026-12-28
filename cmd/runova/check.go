@@ -13,6 +13,7 @@ import (
 
 	"runova/internal/api"
 	"runova/internal/config"
+	"runova/internal/dbs"
 	"runova/internal/pg"
 	"runova/internal/secret"
 )
@@ -43,6 +44,9 @@ func check(cfg config.Config, stdout io.Writer) int {
 	}
 	code := 0
 	for _, p := range probes {
+		if cfg.PostgresDockerOnly && p.name == "pg_hba" {
+			continue
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 		detail, err := p.run(ctx)
 		cancel()
@@ -82,6 +86,9 @@ func findDockerInit(cfg config.Config) (string, error) {
 func postgresVersion(ctx context.Context, cfg config.Config) (string, error) {
 	if cfg.FakeBackends {
 		return "fake", nil
+	}
+	if cfg.PostgresDockerOnly {
+		return (&dbs.Engines{DockerHost: cfg.DockerHost}).PostgresVersion(ctx)
 	}
 	admin, err := pg.Open(ctx, cfg.PGDSN)
 	if err != nil {

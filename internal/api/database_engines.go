@@ -19,7 +19,7 @@ func (s *server) databaseEngineStatus(w http.ResponseWriter, r *http.Request) {
 	s.engineMu.Lock()
 	setup := s.engineSetup
 	s.engineMu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"engines": engines, "setup": setup})
+	writeJSON(w, http.StatusOK, map[string]any{"engines": engines, "setup": setup, "pg_host_disabled": s.dbs.PG == nil})
 }
 
 func (s *server) setupDatabaseEngine(w http.ResponseWriter, r *http.Request) {

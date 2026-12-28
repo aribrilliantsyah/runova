@@ -6,7 +6,7 @@ Day-2 reference for server admins. Backups and troubleshooting are in [Installin
 
 ## Installer details
 
-Requirements: clean Ubuntu Server 26.04 LTS (amd64), a user with `sudo`, and internet access to the Ubuntu apt repositories. The installer installs `docker.io`, `caddy`, `postgresql-18`, `ufw`, `jq`, and `curl` from official Ubuntu apt; no third-party repositories.
+Requirements: clean Ubuntu Server 24.04 or 26.04 LTS (amd64), a user with `sudo`, and internet access to the Ubuntu apt repositories. The installer installs `docker.io`, `caddy`, host PostgreSQL (16 on 24.04, 18 on 26.04), `ufw`, `jq`, and `curl` from official Ubuntu apt; no third-party repositories.
 
 A step-by-step guide (specifications, cloud firewall, DNS, backups, troubleshooting) is in [Installing on Ubuntu](install-ubuntu.md).
 
@@ -92,8 +92,9 @@ sudo docker network ls --format '{{.Name}}' | grep -E '^runova-u[0-9]+$' | xargs
 # remove PostgreSQL databases and roles (one role per Runova user, plus runova role)
 sudo -u postgres psql -c '\l'    # note databases <user>_<name>, then DROP DATABASE individually
 sudo -u postgres psql -c '\du'   # DROP ROLE for each Runova user, then DROP ROLE runova
-sudo rm -f /etc/postgresql/18/main/conf.d/runova.conf
-sudo rm -rf /etc/postgresql/18/main/pg_hba.d      # and remove "include_dir pg_hba.d" line from pg_hba.conf
+PG_MAJOR=18  # use 16 on Ubuntu 24.04
+sudo rm -f /etc/postgresql/"$PG_MAJOR"/main/conf.d/runova.conf
+sudo rm -rf /etc/postgresql/"$PG_MAJOR"/main/pg_hba.d      # and remove "include_dir pg_hba.d" line from pg_hba.conf
 sudo systemctl reload postgresql
 sudo rm -f /etc/systemd/system/runova.service /etc/systemd/system/caddy.service.d/runova.conf /usr/local/bin/runova
 sudo rm -rf /etc/runova /var/lib/runova
@@ -102,3 +103,15 @@ sudo userdel runova
 ```
 
 The Caddyfile (`{ admin localhost:2019 }`), `daemon.json`, `ufw` rules, and apt packages are not reverted; adjust manually if necessary.
+
+## Patching managed PostgreSQL Docker
+
+Take a backup before the maintenance window, for example a dump of the whole instance:
+
+```bash
+umask 077
+sudo docker exec runova-db-postgres-docker pg_dumpall -U postgres > "postgres-$(date +%F).sql"
+sudo runova db update-postgres
+```
+
+The command pulls the latest official `postgres:18-bookworm` image. If the image has changed, Runova replaces the container with the same data volume, database credentials, and connection endpoint. Database connections briefly go offline. If the replacement fails its readiness checks, Runova attempts to restore the previous container. The container keeps running if the image is already current. Use the [PostgreSQL upgrade guide](https://www.postgresql.org/docs/current/upgrading.html) for major upgrades such as 18 to 19.

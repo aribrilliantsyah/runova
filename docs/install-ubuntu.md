@@ -1,12 +1,12 @@
-# Installing Runova on Ubuntu Server 26.04
+# Installing Runova on Ubuntu Server 24.04 and 26.04
 
 **English** · [Bahasa Indonesia](install-ubuntu.id.md)
 
-Guide for server admins, from an empty server to a working panel. If you only want the short version, the [README](../README.md#install) has the three-step install; this page adds the details: server size, firewall, DNS, backups and troubleshooting. End result: the Runova panel running on your server, complete with Docker, Caddy (automated HTTPS), and PostgreSQL 18, ready for users to deploy applications.
+Guide for server admins, from an empty server to a working panel. If you only want the short version, the [README](../README.md#install) has the three-step install; this page adds the details: server size, firewall, DNS, backups and troubleshooting. End result: the Runova panel running on your server, complete with Docker, Caddy (automated HTTPS), and PostgreSQL, ready for users to deploy applications.
 
 ## 1. Server specifications
 
-Runova only supports **Ubuntu Server 26.04 LTS, amd64**, installed clean (no pre-existing custom Docker, Caddy, or PostgreSQL setup).
+Runova supports **Ubuntu Server 24.04 and 26.04 LTS, amd64**, installed clean (no pre-existing custom Docker, Caddy, or PostgreSQL setup).
 
 | | Minimum | Recommended |
 |---|---|---|
@@ -92,9 +92,12 @@ The installer shows what it will do and asks **Continue? [y/N]**; type `y`. Each
 | `--port <n>` | panel at `https://<IP>:<n>` (default 8443; not 2019, 5432, 7070, 20000-20999) |
 | `--public-ip <ip>` | server public IP (used in domain setup guide and database connection details) |
 | `--trusted-proxy <ip/cidr>` | IP of an nginx in front of Runova whose `X-Forwarded-For` is believed; repeatable ([guide](nginx-front-proxy.md)) |
+| `--postgres-docker` | set up managed PostgreSQL 18 in Docker on a fresh installation |
 | `--skip-firewall` | do not touch `ufw` (firewall managed elsewhere) |
 | `--yes` | non-interactive without prompts (for automation, e.g. cloud-init) |
 | `--version x.y.z` | install specific version instead of latest (`get.sh` option) |
+
+On a fresh server, the installer uses PostgreSQL 16 from apt on Ubuntu 24.04 and PostgreSQL 18 from apt on Ubuntu 26.04. If the package is unavailable, it sets up shared PostgreSQL 18 in Docker and enables database creation automatically. Pass `--postgres-docker` to choose Docker immediately. Docker mode uses a private Docker address and needs no inbound rule for port 5432. Existing Runova installations keep their PostgreSQL backend.
 
 `--domain` and `--port` are mutually exclusive. Without either, it defaults to `--port 8443`.
 
@@ -136,9 +139,9 @@ To test unreleased changes, from a Runova source checkout (requires Go, `ssh`, `
 scripts/deploy.sh admin@IP-SERVER --domain panel.example.com
 ```
 
-This script verifies SSH, Ubuntu 26.04 amd64, and `sudo` on the server; builds a local release; copies it over; then runs the same installer. Additional options: `--version`, `-p/--ssh-port`, `-i/--identity`, and `RUNOVA_SSH_OPTS` (e.g. `RUNOVA_SSH_OPTS="-o ProxyJump=bastion"`).
+This script verifies SSH, Ubuntu 24.04 or 26.04 amd64, and `sudo` on the server; builds a local release; copies it over; then runs the same installer. Additional options: `--version`, `-p/--ssh-port`, `-i/--identity`, and `RUNOVA_SSH_OPTS` (e.g. `RUNOVA_SSH_OPTS="-o ProxyJump=bastion"`).
 
-The installer installs `docker.io`, `caddy`, `postgresql-18`, `ufw`, `jq`, and `curl` from Ubuntu apt; creates the `runova` user, encryption key, and systemd service; configures Caddy and PostgreSQL; opens ports in `ufw` (SSH is allowed before `ufw` is enabled); then executes `runova check`. What the installer changes on the server is listed in [Operations](operations.md#installer-details); for more on domains see [Domains and HTTPS](domains.md).
+The installer installs `docker.io`, `caddy`, host PostgreSQL (16 on 24.04, 18 on 26.04), `ufw`, `jq`, and `curl` from Ubuntu apt; creates the `runova` user, encryption key, and systemd service; configures Caddy and PostgreSQL; opens ports in `ufw` (SSH is allowed before `ufw` is enabled); then executes `runova check`. What the installer changes on the server is listed in [Operations](operations.md#installer-details); for more on domains see [Domains and HTTPS](domains.md).
 
 ## 6. After installation
 

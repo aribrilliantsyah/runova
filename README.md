@@ -109,7 +109,7 @@ On a phone the panel switches to a bottom navigation bar:
 
 **You need:**
 
-- A server with **Ubuntu Server 26.04 LTS** (64-bit, `amd64`) that has no Docker, Caddy or PostgreSQL set up yet. 2 CPU cores, 4 GB RAM and 40 GB disk is the minimum.
+- A server with **Ubuntu Server 24.04 or 26.04 LTS** (64-bit, `amd64`) that has no Docker, Caddy or PostgreSQL set up yet. 2 CPU cores, 4 GB RAM and 40 GB disk is the minimum.
 - A user that can run `sudo`, and internet access from the server.
 - *Optional:* a domain name, if you want the panel at `https://panel.yourcompany.com`. Without one, the panel opens at `https://<server IP>:8443`.
 
@@ -126,7 +126,7 @@ On a phone the panel switches to a bottom navigation bar:
    curl -fsSL https://github.com/aribrilliantsyah/runova/releases/latest/download/get.sh | sudo bash -s -- --domain panel.example.com
    ```
 
-3. The installer shows what it is about to do and asks **Continue? [y/N]**. Type `y`. The first run takes a few minutes while it installs Docker, Caddy and PostgreSQL from Ubuntu's own repositories.
+3. The installer shows what it is about to do and asks **Continue? [y/N]**. Type `y`. The first run takes a few minutes while it installs Docker and Caddy and sets up PostgreSQL. Add `--postgres-docker` to use PostgreSQL Docker from the start.
 4. At the end it prints the panel address, the username `admin` and a **password, shown only once**. Copy it.
 5. Open the address in your browser and log in. With the IP address option the browser shows a certificate warning, because the server makes its own certificate; continue past it.
 6. Change the admin password from the account menu, open **Server** and fill in the server's public IP, then create your first user on **Pengguna**.

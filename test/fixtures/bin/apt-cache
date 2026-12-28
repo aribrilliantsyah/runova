@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+printf '%s:\n  Candidate: %s\n' "$2" "${POSTGRES_CANDIDATE-18.1}"

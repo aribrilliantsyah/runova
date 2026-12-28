@@ -4,6 +4,13 @@ All notable changes to Runova. Versions follow [semantic versioning](https://sem
 
 Upgrade any server with `sudo runova update` (servers on 0.2.0 or older: run the `curl … get.sh | sudo bash` command once). Database schema changes are migrated automatically after a backup (`runova.db.bak-v<N>-*`); `sudo runova rollback` returns to the previous version and its database.
 
+## [0.9.0] - 2026-12-28
+
+### Added
+- The installer supports Ubuntu Server 24.04 LTS with PostgreSQL 16 from apt. Ubuntu 26.04 LTS continues to use PostgreSQL 18 from apt.
+- On a fresh server, Runova sets up and enables shared PostgreSQL Docker if the host PostgreSQL package is unavailable. Use `--postgres-docker` to choose Docker at install time even when apt has the package.
+- Apply patches to managed PostgreSQL Docker 18 with `sudo runova db update-postgres`. Runova uses the existing data volume and endpoint, and restores the previous container if the replacement fails its readiness checks.
+
 ## [0.8.1] - 2026-12-25
 
 ### Changed

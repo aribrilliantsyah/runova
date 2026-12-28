@@ -5,8 +5,8 @@ Dokumen ini mengunci keputusan desain. README menjelaskan produk; dokumen ini me
 ## 1. Lingkup dan target
 
 - Panel self-hosted untuk menjalankan **artefak hasil build** (bukan source code): `.jar`, binary Linux statis, binary Linux glibc.
-- Server target: **Ubuntu Server 26.04 LTS, `linux/amd64`**, apa adanya (tanpa disk/partisi khusus).
-- **Instalasi minimal:** semua dependensi dari apt resmi Ubuntu (`docker.io`, `caddy`, `postgresql-18`). Tidak ada Kubernetes, tidak ada registry, tidak ada repo apt pihak ketiga.
+- Server target: **Ubuntu Server 24.04 dan 26.04 LTS, `linux/amd64`**, apa adanya (tanpa disk/partisi khusus).
+- **Instalasi minimal:** semua dependensi dari apt resmi Ubuntu (`docker.io`, `caddy`, PostgreSQL 16 pada 24.04 atau 18 pada 26.04). Tidak ada Kubernetes, tidak ada registry, tidak ada repo apt pihak ketiga.
 - Runova = **satu binary Go** dengan frontend tertanam (`embed`), HTML/CSS/JS biasa tanpa framework dan tanpa proses build.
 
 ## 2. Arsitektur
@@ -150,7 +150,7 @@ Deteksi:
 
 ## 7. Database PostgreSQL
 
-- PostgreSQL 18 dari apt Ubuntu, di host. `listen_addresses = '*'`. Gerbangnya `pg_hba.conf`: baris `include_dir pg_hba.d` mengarah ke `/etc/postgresql/18/main/pg_hba.d/runova.conf` yang ditulis Runova (`127.0.0.1/32` untuk koneksi panel sendiri, subnet `172.30.0.0/16` + jaringan yang diizinkan admin, semuanya `scram-sha-256`), lalu `SELECT pg_reload_conf()` (EXECUTE di-grant ke `runova`). Jaringan lain ditolak sebelum autentikasi.
+- PostgreSQL dari apt Ubuntu di host (16 pada 24.04, 18 pada 26.04). `listen_addresses = '*'`. Gerbangnya `pg_hba.conf`: baris `include_dir pg_hba.d` mengarah ke `/etc/postgresql/<versi>/main/pg_hba.d/runova.conf` yang ditulis Runova (`127.0.0.1/32` untuk koneksi panel sendiri, subnet `172.30.0.0/16` + jaringan yang diizinkan admin, semuanya `scram-sha-256`), lalu `SELECT pg_reload_conf()` (EXECUTE di-grant ke `runova`). Jaringan lain ditolak sebelum autentikasi.
 - Runova terhubung lewat socket Unix dengan peer auth sebagai role `runova` (`LOGIN CREATEDB CREATEROLE`, bukan superuser).
 - Satu role per pengguna Runova (nama = username), dibuat saat pengguna dibuat: `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT <kuota>`, lalu `GRANT <role> TO runova WITH INHERIT TRUE, SET TRUE` agar Runova bisa membuat, mem-backup, dan menghapus database milik role itu. Password acak 32 karakter, disimpan terenkripsi.
 - Pengguna membuat database di panel: nama `<username>_<nama>`, `<nama>` = `^[a-z][a-z0-9_]{0,30}$`. Runova menjalankan `CREATE DATABASE … OWNER <role>` lalu `REVOKE CONNECT, TEMPORARY ON DATABASE … FROM PUBLIC`. Jumlah dibatasi kuota.
@@ -177,8 +177,8 @@ Dicatat dengan pelaku, target, dan waktu: login berhasil/gagal, pengguna dibuat/
 
 Rilis = `runova-<versi>-linux-amd64.tar.gz` berisi `runova` dan `install.sh`. Jalankan `sudo ./install.sh [--domain panel.contoh.id | --port 8443]`:
 
-1. Cek Ubuntu 26.04 amd64 dan root.
-2. `apt install docker.io caddy postgresql-18 ufw`.
+1. Cek Ubuntu 24.04 atau 26.04 amd64 dan root.
+2. Pasang `docker.io`, `caddy`, PostgreSQL sesuai versi Ubuntu, dan `ufw` dari apt.
 3. Buat user `runova` (grup `docker`), direktori, `secret.key` (`runova keygen`), `runova.env`, unit systemd.
 4. Caddy: Caddyfile minimal `{ admin localhost:2019 }`; Runova mengirim konfigurasi lengkap.
 5. PostgreSQL: role `runova`, `include_dir pg_hba.d`, `listen_addresses='*'`, grant `pg_reload_conf`.

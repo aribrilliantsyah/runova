@@ -4,6 +4,13 @@ Semua perubahan penting Runova. Versi mengikuti [semantic versioning](https://se
 
 Perbarui server dengan `sudo runova update` (server 0.2.0 atau lebih lama: jalankan perintah `curl … get.sh | sudo bash` sekali). Perubahan skema database dimigrasikan otomatis setelah cadangan (`runova.db.bak-v<N>-*`); `sudo runova rollback` kembali ke versi sebelumnya beserta database-nya.
 
+## [0.9.0] - 2026-12-28
+
+### Ditambahkan
+- Installer mendukung Ubuntu Server 24.04 LTS dengan PostgreSQL 16 dari apt. Ubuntu 26.04 LTS tetap memakai PostgreSQL 18 dari apt.
+- Pada server baru, Runova otomatis menyiapkan dan mengaktifkan PostgreSQL Docker jika paket host tidak tersedia. Gunakan `--postgres-docker` untuk langsung memilih Docker saat instalasi.
+- Pasang patch PostgreSQL Docker 18 terkelola dengan `sudo runova db update-postgres`. Runova memakai volume dan alamat koneksi yang sama, lalu memulihkan container sebelumnya bila penggantinya gagal melewati pemeriksaan kesiapan.
+
 ## [0.8.1] - 2026-12-25
 
 ### Diubah

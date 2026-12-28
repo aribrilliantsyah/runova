@@ -6,7 +6,7 @@ Rujukan harian untuk admin server. Cadangan dan pemecahan masalah ada di [Memasa
 
 ## Detail installer
 
-Syarat: Ubuntu Server 26.04 LTS (amd64) polos, user dengan `sudo`, dan koneksi internet ke repositori apt Ubuntu. Installer memasang `docker.io`, `caddy`, `postgresql-18`, `ufw`, `jq`, dan `curl` dari apt resmi Ubuntu; tidak ada repositori pihak ketiga.
+Syarat: Ubuntu Server 24.04 atau 26.04 LTS (amd64) polos, user dengan `sudo`, dan koneksi internet ke repositori apt Ubuntu. Installer memasang `docker.io`, `caddy`, PostgreSQL host (16 pada 24.04, 18 pada 26.04), `ufw`, `jq`, dan `curl` dari apt resmi Ubuntu; tidak ada repositori pihak ketiga.
 
 Panduan langkah demi langkah (spesifikasi, firewall cloud, DNS, cadangan, pemecahan masalah) ada di [Memasang di Ubuntu](install-ubuntu.id.md).
 
@@ -92,8 +92,9 @@ sudo docker network ls --format '{{.Name}}' | grep -E '^runova-u[0-9]+$' | xargs
 # hapus database dan role PostgreSQL (satu role per pengguna Runova, ditambah role runova)
 sudo -u postgres psql -c '\l'    # catat database <pengguna>_<nama>, lalu DROP DATABASE satu per satu
 sudo -u postgres psql -c '\du'   # DROP ROLE untuk tiap pengguna Runova, lalu DROP ROLE runova
-sudo rm -f /etc/postgresql/18/main/conf.d/runova.conf
-sudo rm -rf /etc/postgresql/18/main/pg_hba.d      # dan hapus baris "include_dir pg_hba.d" dari pg_hba.conf
+PG_MAJOR=18  # ganti ke 16 pada Ubuntu 24.04
+sudo rm -f /etc/postgresql/"$PG_MAJOR"/main/conf.d/runova.conf
+sudo rm -rf /etc/postgresql/"$PG_MAJOR"/main/pg_hba.d      # dan hapus baris "include_dir pg_hba.d" dari pg_hba.conf
 sudo systemctl reload postgresql
 sudo rm -f /etc/systemd/system/runova.service /etc/systemd/system/caddy.service.d/runova.conf /usr/local/bin/runova
 sudo rm -rf /etc/runova /var/lib/runova
@@ -102,3 +103,15 @@ sudo userdel runova
 ```
 
 Caddyfile (`{ admin localhost:2019 }`), `daemon.json`, aturan `ufw`, dan paket apt tidak dikembalikan; sesuaikan sendiri bila perlu.
+
+## Patch PostgreSQL Docker terkelola
+
+Cadangkan database sebelum jadwal pemeliharaan, misalnya dengan dump seluruh instance:
+
+```bash
+umask 077
+sudo docker exec runova-db-postgres-docker pg_dumpall -U postgres > "postgres-$(date +%F).sql"
+sudo runova db update-postgres
+```
+
+Perintah mengambil image resmi `postgres:18-bookworm` terbaru. Bila image berubah, Runova mengganti container sambil memakai volume, kredensial database, dan alamat koneksi yang sama. Koneksi database terputus sebentar. Jika container baru gagal siap, Runova mencoba memulihkan container lama. Jika image sudah terbaru, container tetap berjalan. Gunakan [panduan upgrade PostgreSQL](https://www.postgresql.org/docs/current/upgrading.html) untuk pindah major seperti 18 ke 19.

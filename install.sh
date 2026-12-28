@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runova installer for Ubuntu Server 26.04 (amd64).
+# Runova installer for Ubuntu Server 24.04 and 26.04 (amd64).
 #
 #   sudo ./install.sh [--domain panel.example.com | --port 8443] [--public-ip IP]
 #                     [--trusted-proxy IP/CIDR] [--yes]
@@ -26,13 +26,15 @@ UNIT="$ROOT/etc/systemd/system/runova.service"
 CADDYFILE="$ROOT/etc/caddy/Caddyfile"
 CADDY_DROPIN="$ROOT/etc/systemd/system/caddy.service.d/runova.conf"
 DOCKER_DAEMON_JSON="$ROOT/etc/docker/daemon.json"
-PG_ETC="$ROOT/etc/postgresql/18/main"
+PG_MAJOR=18
+PG_DOCKER=0
+PG_ETC="$ROOT/etc/postgresql/$PG_MAJOR/main"
 
 DEFAULT_PORT=8443
 DEFAULT_LISTEN=127.0.0.1:7070
 DOCKER_POOL_BASE=172.31.0.0/16
 RUNOVA_SUBNET=172.30.0.0/16
-PACKAGES=(docker.io caddy postgresql-18 ufw jq curl)
+PACKAGES=(docker.io caddy "postgresql-$PG_MAJOR" ufw jq curl)
 
 DOMAIN=""
 PORT=""
@@ -187,6 +189,7 @@ Usage: sudo ./install.sh [options]
                      a reverse proxy in front of Runova (such as nginx) whose
                      X-Forwarded-For is believed; repeat for several
   --yes, -y          do not ask questions (for installs without a terminal)
+  --postgres-docker  set up PostgreSQL in Docker on a new installation
   --skip-firewall    do not touch ufw (for servers whose firewall is managed elsewhere)
   --help, -h         show this help
 
@@ -260,7 +263,7 @@ set_option() {
 }
 
 parse_args() {
-	DOMAIN="" PORT="" PUBLIC_IP="" TRUSTED_PROXIES=() ASSUME_YES=0 PANEL_EXPLICIT=0 SKIP_FIREWALL=0
+	DOMAIN="" PORT="" PUBLIC_IP="" TRUSTED_PROXIES=() ASSUME_YES=0 PANEL_EXPLICIT=0 SKIP_FIREWALL=0 PG_DOCKER=0
 	while (($# > 0)); do
 		case "$1" in
 		--domain | --port | --public-ip | --trusted-proxy)
@@ -274,6 +277,10 @@ parse_args() {
 			;;
 		--yes | -y)
 			ASSUME_YES=1
+			shift
+			;;
+		--postgres-docker)
+			PG_DOCKER=1
 			shift
 			;;
 		--skip-firewall)
@@ -305,18 +312,24 @@ check_os() {
 	id=$(. "$ROOT/etc/os-release" 2>/dev/null && printf '%s' "${ID:-}")
 	# shellcheck disable=SC1091
 	version=$(. "$ROOT/etc/os-release" 2>/dev/null && printf '%s' "${VERSION_ID:-}")
-	if [[ $id != ubuntu || $version != 26.04 ]]; then
-		die "Runova only supports Ubuntu Server 26.04 (detected: ${id:-unknown} ${version})"
-	fi
+	case "$id:$version" in
+	ubuntu:24.04) PG_MAJOR=16 ;;
+	ubuntu:26.04) PG_MAJOR=18 ;;
+	*) die "Runova supports Ubuntu Server 24.04 and 26.04 LTS (detected: ${id:-unknown} ${version})" ;;
+	esac
 	arch=$(uname -m)
 	[[ $arch == x86_64 ]] || die "Runova only supports the amd64 (x86_64) architecture; detected: $arch"
+	PG_ETC="$ROOT/etc/postgresql/$PG_MAJOR/main"
+	PACKAGES=(docker.io caddy "postgresql-$PG_MAJOR" ufw jq curl)
 }
 
 print_plan() {
 	cat <<'EOF'
-The installer will install docker.io, caddy, postgresql-18, ufw, jq, and curl from
-Ubuntu's apt, create the "runova" user, configure Caddy and PostgreSQL, open ports
-in ufw (and enable ufw if it is not active; SSH is allowed first), and start Runova.
+The installer will install Docker, Caddy, PostgreSQL (16 on Ubuntu 24.04 or 18 on
+26.04), ufw, jq, and curl from Ubuntu's apt. It creates the "runova" user,
+configures Caddy and PostgreSQL, allows SSH before enabling ufw if it is inactive,
+opens the Runova ports in ufw, and starts Runova. New installations use
+PostgreSQL Docker if requested or if the Ubuntu PostgreSQL package is unavailable.
 EOF
 }
 
@@ -363,7 +376,13 @@ put_file() {
 
 # as_runova SUBCOMMAND...: runs the installed binary as the service user.
 as_runova() {
-	(cd / && runuser -u "$SERVICE_USER" -- env "RUNOVA_DATA=$DATA_DIR" "RUNOVA_SECRET_KEY=$SECRET_KEY" "$BIN" "$@")
+	local mode=host
+	if ((PG_DOCKER)); then
+		mode=docker
+	fi
+	(cd / && runuser -u "$SERVICE_USER" -- env "RUNOVA_DATA=$DATA_DIR" "RUNOVA_SECRET_KEY=$SECRET_KEY" \
+		"RUNOVA_POSTGRES_MODE=$mode" \
+		"RUNOVA_PG_HBA=$PG_ETC/pg_hba.d/runova.conf" "$BIN" "$@")
 }
 
 package_installed() {
@@ -375,6 +394,9 @@ missing_packages() {
 	local p
 	MISSING=()
 	for p in "${PACKAGES[@]}"; do
+		if ((PG_DOCKER)) && [[ $p == "postgresql-$PG_MAJOR" ]]; then
+			continue
+		fi
 		if ! package_installed "$p"; then
 			MISSING+=("$p")
 		fi
@@ -382,15 +404,29 @@ missing_packages() {
 }
 
 step_packages() {
+	local package="postgresql-$PG_MAJOR" policy candidate
 	missing_packages
 	if ((${#MISSING[@]} == 0)); then
 		log "Packages already installed"
 		STEP_SKIPPED=1
 		return 0
 	fi
-	log "Installing packages: ${MISSING[*]}"
-	apt-get update
-	DEBIAN_FRONTEND=noninteractive apt-get install -y "${MISSING[@]}"
+	apt-get update -o APT::Update::Error-Mode=any
+	if ((!PG_DOCKER)) && ! package_installed "$package"; then
+		policy=$(LC_ALL=C apt-cache policy "$package") || die "Could not check the availability of $package"
+		candidate=$(awk '$1 == "Candidate:" {print $2; exit}' <<<"$policy")
+		if [[ -z $candidate || $candidate == "(none)" ]]; then
+			[[ ! -e $ENV_FILE ]] || die "$package unavailable. Restore the Ubuntu package source to keep the existing PostgreSQL host installation."
+			[[ ! -e $PG_ETC/pg_hba.d/runova.conf ]] || die "$package unavailable for the existing PostgreSQL host cluster"
+			notice "$package unavailable; setting up PostgreSQL in Docker instead"
+			PG_DOCKER=1
+			missing_packages
+		fi
+	fi
+	if ((${#MISSING[@]} > 0)); then
+		log "Installing packages: ${MISSING[*]}"
+		DEBIAN_FRONTEND=noninteractive apt-get install -y "${MISSING[@]}"
+	fi
 }
 
 step_user_dirs() {
@@ -464,11 +500,14 @@ step_env_file() {
 		STEP_SKIPPED=1
 	else
 		log "Writing $ENV_FILE"
-		put_file "$ENV_FILE" 0640 <<EOF
-RUNOVA_LISTEN=$DEFAULT_LISTEN
-RUNOVA_DATA=/var/lib/runova
-RUNOVA_SECRET_KEY=/etc/runova/secret.key
-EOF
+		{
+			printf '%s\n' "RUNOVA_LISTEN=$DEFAULT_LISTEN" "RUNOVA_DATA=/var/lib/runova" "RUNOVA_SECRET_KEY=/etc/runova/secret.key"
+			if ((PG_DOCKER)); then
+				printf '%s\n' "RUNOVA_POSTGRES_MODE=docker"
+			else
+				printf '%s\n' "RUNOVA_PG_HBA=/etc/postgresql/$PG_MAJOR/main/pg_hba.d/runova.conf"
+			fi
+		} | put_file "$ENV_FILE" 0640
 	fi
 	chown "root:$SERVICE_USER" "$ENV_FILE"
 	chmod 0640 "$ENV_FILE"
@@ -555,8 +594,18 @@ EOF
 }
 
 step_postgres() {
+	if ((PG_DOCKER)); then
+		if [[ -e $DATA_DIR/.postgres-docker-ready ]]; then
+			STEP_SKIPPED=1
+			return 0
+		fi
+		systemctl start docker
+		as_runova db setup-postgres
+		put_file "$DATA_DIR/.postgres-docker-ready" 0644 </dev/null
+		return 0
+	fi
 	local conf_changed=0 hba_changed=0 hba="$PG_ETC/pg_hba.conf" hba_d="$PG_ETC/pg_hba.d"
-	[[ -f $hba ]] || die "$hba does not exist; the PostgreSQL 18/main cluster has not been created"
+	[[ -f $hba ]] || die "$hba does not exist; the PostgreSQL $PG_MAJOR/main cluster has not been created"
 
 	install -d -m 0755 "$PG_ETC/conf.d"
 	put_file "$PG_ETC/conf.d/runova.conf" 0644 <<'EOF'
@@ -610,11 +659,11 @@ EOF
 
 # pg_query SQL and pg_script run psql as the postgres user over the local socket.
 pg_query() {
-	(cd / && runuser -u postgres -- psql -X -At -v ON_ERROR_STOP=1 -d postgres -c "$1")
+	(cd / && runuser -u postgres -- psql --cluster "$PG_MAJOR/main" -X -At -v ON_ERROR_STOP=1 -d postgres -c "$1")
 }
 
 pg_script() {
-	(cd / && runuser -u postgres -- psql -X -q -v ON_ERROR_STOP=1 -d postgres -f -)
+	(cd / && runuser -u postgres -- psql --cluster "$PG_MAJOR/main" -X -q -v ON_ERROR_STOP=1 -d postgres -f -)
 }
 
 # sshd_ports prints every TCP port sshd listens on, one per line (22 if none is found).
@@ -643,7 +692,9 @@ step_firewall() {
 	ufw allow 80/tcp
 	ufw allow 443/tcp
 	ufw allow 20000:20999/tcp
-	ufw allow 5432/tcp
+	if ((!PG_DOCKER)); then
+		ufw allow 5432/tcp
+	fi
 	if [[ -n $PORT ]]; then
 		ufw allow "$PORT/tcp"
 	fi
@@ -713,7 +764,12 @@ panel_listen() {
 step_service() {
 	[[ -f $SRC_DIR/runova.service ]] || die "$SRC_DIR/runova.service not found"
 	install -d -m 0755 "$(dirname "$UNIT")"
-	put_file "$UNIT" 0644 <"$SRC_DIR/runova.service"
+	if ((PG_DOCKER)); then
+		sed -e '/^After=\|^Wants=/s/ postgresql\.service//g' \
+			-e 's@ /etc/postgresql/18/main/pg_hba.d@@' "$SRC_DIR/runova.service" | put_file "$UNIT" 0644
+	else
+		sed "s@/etc/postgresql/18/main/pg_hba.d@/etc/postgresql/$PG_MAJOR/main/pg_hba.d@" "$SRC_DIR/runova.service" | put_file "$UNIT" 0644
+	fi
 	systemctl daemon-reload
 	systemctl enable runova
 	# Restart, not start: a running service must pick up the new binary.
@@ -727,6 +783,13 @@ step_verify() {
 }
 
 run_steps() {
+	if [[ -e $ENV_FILE ]]; then
+		if grep -qx 'RUNOVA_POSTGRES_MODE=docker' "$ENV_FILE"; then
+			PG_DOCKER=1
+		elif ((PG_DOCKER)); then
+			die "--postgres-docker is for new installations; this installation uses PostgreSQL host"
+		fi
+	fi
 	local list entry label
 	local -a steps=(
 		"step_packages|"

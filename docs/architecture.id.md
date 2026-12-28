@@ -58,7 +58,7 @@ Setiap aplikasi punya **folder kerja**, yang di panel ditampilkan sebagai `<app>
 
 ## Database
 
-Runova memasang **PostgreSQL 18** di server yang sama (paket resmi Ubuntu 26.04).
+Runova memasang PostgreSQL host dari apt. Ubuntu 24.04 memakai PostgreSQL 16, dan 26.04 memakai PostgreSQL 18. PostgreSQL Docker tersedia sebagai engine aplikasi terpisah.
 
 - Setiap pengguna mendapat **satu akun PostgreSQL** saat didaftarkan admin, misalnya `budi`.
 - Pengguna membuat database sendiri di panel, dengan nama berawalan akunnya (`budi_billing`, `budi_auth`). Jumlahnya dibatasi admin, bawaannya **3 per pengguna**.
@@ -71,7 +71,7 @@ Runova memasang **PostgreSQL 18** di server yang sama (paket resmi Ubuntu 26.04)
 
 | Bagian | Pilihan |
 |---|---|
-| Server target | Ubuntu Server 26.04 LTS, `linux/amd64` |
+| Server target | Ubuntu Server 24.04 dan 26.04 LTS, `linux/amd64` |
 | Runova | Satu binary Go, frontend tertanam |
 | Isolasi aplikasi | Docker, satu container per aplikasi, batas memori, CPU dipakai bersama dengan bobot sama |
 | Domain & HTTPS | Caddy, sertifikat otomatis |

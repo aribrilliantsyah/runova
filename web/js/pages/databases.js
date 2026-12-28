@@ -252,7 +252,7 @@ export async function renderDatabases(root) {
     if (dbxLink) dbxLink.hidden = dbxNote.hidden = !data.databases.some(hostDB) || data.pg_down;
     if (top.parentNode !== body) fill(body, top, workSlot, bottom);
     const sel = data.databases.find((d) => d.id === selected);
-    fill(top, data.pg_down ? pgDownBanner() : null, h("div", { class: "dbgrid" }, data.databases.map(card), newCard()), dbxNote);
+    fill(top, data.pg_down && !data.pg_host_disabled ? pgDownBanner() : null, h("div", { class: "dbgrid" }, data.databases.map(card), newCard()), dbxNote);
     fill(bottom, sel ? [connCard(sel), hostDB(sel) ? backupCard(sel) : null] : null);
     if ((sel?.id ?? null) !== workID) {
       workID = sel?.id ?? null;

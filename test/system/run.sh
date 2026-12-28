@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Installs Runova for real on a fresh Ubuntu 26.04 with systemd as PID 1 (a
+# Installs Runova for real on a fresh Ubuntu LTS with systemd as PID 1 (a
 # privileged container, no VM) through scripts/deploy.sh, then exercises it:
 # check, login, user + database, a deployed binary reached through its IP port,
 # a second deploy (idempotent, no new password), a restart of the services and
 # a reboot of the whole server (the app must come back by itself).
 #
 #   test/system/run.sh            # needs docker, go, curl, jq, ssh; no root
+#   SYSTEM_UBUNTU_VERSION=24.04 test/system/run.sh
+#   SYSTEM_UBUNTU_VERSION=24.04 SYSTEM_POSTGRES_DOCKER=1 test/system/run.sh
 #   KEEP=1 test/system/run.sh     # leave the container for inspection
 #
 # Docker runs inside the container (Docker-in-Docker), so the first run pulls
@@ -16,9 +18,21 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 
 NAME="${SYSTEM_CONTAINER:-runova-system-test}"
-IMAGE=runova-system
+UBUNTU_VERSION="${SYSTEM_UBUNTU_VERSION:-26.04}"
+IMAGE="runova-system-$UBUNTU_VERSION"
 SSH_PORT="${SYSTEM_SSH_PORT:-2222}"
 SSH_USER=deploy
+PG_DOCKER="${SYSTEM_POSTGRES_DOCKER:-0}"
+PG_CONTAINER=runova-db-postgres-docker
+INSTALL_ARGS=(--yes)
+SERVICES=(docker caddy runova)
+PORTS=(22/tcp 80/tcp 443/tcp 20000:20999/tcp 8443/tcp)
+if ((PG_DOCKER)); then
+	INSTALL_ARGS+=(--postgres-docker)
+else
+	SERVICES+=(postgresql)
+	PORTS+=(5432/tcp)
+fi
 WORK="$(mktemp -d)"
 SCENARIO=""
 CODE=""
@@ -132,7 +146,7 @@ need docker go curl jq ssh ssh-keygen
 # ---------------------------------------------------------------------------
 scenario "0 server baru"
 remove_container
-docker build -q -t "$IMAGE" -f "$here/Dockerfile" "$here" >/dev/null || fail "build image gagal"
+docker build -q --build-arg "UBUNTU_VERSION=$UBUNTU_VERSION" -t "$IMAGE" -f "$here/Dockerfile" "$here" >/dev/null || fail "build image gagal"
 ssh-keygen -q -t ed25519 -N '' -f "$WORK/id"
 docker run -d --name "$NAME" --privileged --cgroupns=host \
 	-v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
@@ -156,11 +170,17 @@ pass "Ubuntu $os_version dengan systemd ($(in_box systemctl is-system-running ||
 
 # ---------------------------------------------------------------------------
 scenario "1 deploy.sh memasang"
-out=$(deploy --version 0.0.1-systest "$SSH_USER@127.0.0.1" --yes 2>&1) || {
-	printf '%s\n' "$out" >&2
+if ((PG_DOCKER)); then
+	in_box sudo apt-get update -qq
+	in_box sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io >"$WORK/docker-install.log" 2>&1
+	in_box docker pull docker.io/library/postgres:18.0-bookworm
+	in_box docker tag docker.io/library/postgres:18.0-bookworm docker.io/library/postgres:18-bookworm
+fi
+out=$(deploy --version 0.0.1-systest "$SSH_USER@127.0.0.1" "${INSTALL_ARGS[@]}" 2>&1) || {
+	sed -E 's/^(Password +: ).*$/\1[redacted]/' <<<"$out" >&2
 	fail "scripts/deploy.sh gagal"
 }
-printf '%s\n' "$out" | tail -n 25 | sed 's/^/   | /'
+printf '%s\n' "$out" | tail -n 25 | sed -E 's/^(Password +: ).*$/\1[redacted]/; s/^/   | /'
 ADMIN_PASSWORD=$(sed -n 's/^Password     : //p' <<<"$out" | tr -d '\r' | head -n 1)
 [[ -n $ADMIN_PASSWORD ]] || fail "password admin tidak tercetak"
 [[ $(in_box /usr/local/bin/runova version) == "runova 0.0.1-systest" ]] || fail "versi terpasang: $(in_box /usr/local/bin/runova version)"
@@ -173,16 +193,23 @@ pass "terpasang 0.0.1-systest; password admin tercetak; folder /tmp bersih"
 scenario "2 runova check dan layanan"
 check=$(as_runova check) || fail "runova check: $check"
 printf '%s\n' "$check" | sed 's/^/   | /'
-[[ $(grep -c '^ok ' <<<"$check") -ge 7 ]] || fail "kurang dari 7 baris ok: $check"
-for svc in docker caddy postgresql runova; do
+[[ $(grep -c '^ok ' <<<"$check") -eq $((7 - PG_DOCKER)) ]] || fail "jumlah pemeriksaan salah: $check"
+if ((PG_DOCKER)); then
+	[[ $check == *"PostgreSQL Docker 18.0"* ]] || fail "PostgreSQL Docker awal harus 18.0"
+	[[ ! $(in_box dpkg-query -W -f="\${Status}" 'postgresql-[0-9]*' 2>/dev/null || true) == *'install ok installed'* ]] || fail "paket PostgreSQL host terpasang"
+fi
+for svc in "${SERVICES[@]}"; do
 	[[ $(in_box systemctl is-active "$svc") == active ]] || fail "$svc tidak aktif"
 	[[ $(in_box systemctl is-enabled "$svc") == enabled ]] || fail "$svc tidak enabled"
 done
 ufw=$(in_box ufw status)
-for port in 22/tcp 80/tcp 443/tcp 20000:20999/tcp 5432/tcp 8443/tcp; do
+for port in "${PORTS[@]}"; do
 	grep -q "^$port " <<<"$ufw" || fail "ufw belum membuka $port: $ufw"
 done
-pass "runova check ok semua; docker, caddy, postgresql, runova aktif dan enabled; ufw aktif dengan port yang benar"
+if ((PG_DOCKER)); then
+	! grep -q '^5432/tcp ' <<<"$ufw" || fail "ufw membuka PostgreSQL Docker"
+fi
+pass "runova check ok semua, layanan aktif dan enabled, ufw membuka port yang benar"
 
 # ---------------------------------------------------------------------------
 scenario "3 login panel"
@@ -208,7 +235,11 @@ req "$BUDI_JAR" POST /api/databases '{"suffix":"app"}'
 expect 201
 DB_ID=$(jq -r .id <<<"$BODY")
 [[ $(jq -r .name <<<"$BODY") == budi_app ]] || fail "nama database: $BODY"
-[[ $(in_box runuser -u postgres -- psql -X -At -c "select datname from pg_database where datname='budi_app'") == budi_app ]] || fail "budi_app tidak ada di PostgreSQL"
+if ((PG_DOCKER)); then
+	[[ $(jq -r .engine <<<"$BODY") == postgres-docker ]] || fail "database tidak memakai engine Docker"
+else
+	[[ $(in_box runuser -u postgres -- psql -X -At -c "select datname from pg_database where datname='budi_app'") == budi_app ]] || fail "budi_app tidak ada di PostgreSQL"
+fi
 
 hello="$WORK/hello"
 mkdir -p "$hello"
@@ -229,7 +260,7 @@ IP_PORT=$(jq -r .app.ip_port <<<"$BODY")
 wait_app "$BUDI_JAR" "$APP_ID"
 [[ $(curl_ok "http://$IP:$IP_PORT/" 60) == "hello sys" ]] || fail "GET / lewat port akses IP"
 [[ $(curl_ok "http://$IP:$IP_PORT/db?add=1") == rows=1 ]] || fail "GET /db"
-pass "budi + budi_app dibuat; hello berjalan di container (Docker nyata), dijangkau dari luar di $IP:$IP_PORT dan terhubung ke PostgreSQL apt"
+pass "budi + budi_app dibuat; hello berjalan di container (Docker nyata), dijangkau dari luar di $IP:$IP_PORT dan terhubung ke PostgreSQL"
 
 # ---------------------------------------------------------------------------
 scenario "5 deploy.sh kedua kali (pembaruan)"
@@ -244,14 +275,28 @@ printf '%s\n' "$out" | tail -n 8 | sed 's/^/   | /'
 [[ $(in_box sha256sum /etc/runova/secret.key) == "$key_before" ]] || fail "secret.key berubah"
 req "$ADMIN_JAR" POST /api/login "$(jq -nc --arg p "$ADMIN_PASSWORD" '{username: "admin", password: $p}')"
 expect 200
-[[ $(in_box runuser -u postgres -- psql -X -At -c "select count(*) from pg_roles where rolname='runova'") == 1 ]] || fail "role runova"
+if ((PG_DOCKER)); then
+	before=$(in_box docker inspect -f '{{.Id}}' "$PG_CONTAINER")
+	in_box /usr/local/bin/runova db update-postgres || fail "patch PostgreSQL Docker gagal"
+	after=$(in_box docker inspect -f '{{.Id}}' "$PG_CONTAINER")
+	[[ $before != "$after" ]] || fail "container PostgreSQL tidak berubah setelah patch"
+	[[ $(curl_ok "http://$IP:$IP_PORT/db") == rows=1 ]] || fail "data PostgreSQL hilang setelah patch"
+	in_box /usr/local/bin/runova db update-postgres || fail "patch PostgreSQL ulang gagal"
+	[[ $(in_box docker inspect -f '{{.Id}}' "$PG_CONTAINER") == "$after" ]] || fail "patch ulang mengganti container yang sudah terbaru"
+	pass "PostgreSQL Docker diperbarui, data dan endpoint aplikasi tetap utuh"
+else
+	[[ $(in_box runuser -u postgres -- psql -X -At -c "select count(*) from pg_roles where rolname='runova'") == 1 ]] || fail "role runova"
+fi
 [[ $(curl_ok "http://$IP:$IP_PORT/db") == rows=1 ]] || fail "data aplikasi hilang setelah pembaruan"
 wait_app "$BUDI_JAR" "$APP_ID"
 pass "0.0.2-systest terpasang tanpa password baru; kunci, password admin, data database, dan aplikasi utuh"
 
 # ---------------------------------------------------------------------------
 scenario "6 restart layanan"
-in_box systemctl restart runova caddy postgresql
+if ((PG_DOCKER)); then
+	in_box docker restart "$PG_CONTAINER" >/dev/null
+fi
+in_box systemctl restart "${SERVICES[@]}"
 for _ in $(seq 90); do
 	[[ $(curl -sk -m 3 -o /dev/null -w '%{http_code}' "$PANEL/api/me") =~ ^(200|401)$ ]] && break
 	sleep 1
@@ -263,7 +308,7 @@ expect 200
 [[ $(curl_ok "http://$IP:$IP_PORT/db?add=1" 60) == rows=2 ]] || fail "aplikasi/database tidak pulih setelah restart"
 wait_app "$BUDI_JAR" "$APP_ID"
 as_runova check >/dev/null || fail "runova check gagal setelah restart"
-pass "restart runova caddy postgresql: panel, aplikasi (rows=2), dan check pulih"
+pass "restart layanan: panel, aplikasi (rows=2), dan check pulih"
 
 # ---------------------------------------------------------------------------
 scenario "6b reboot server"
@@ -280,7 +325,7 @@ for _ in $(seq 120); do
 	sleep 1
 done
 [[ $(box_ip) == "$IP" ]] || fail "IP container berubah setelah reboot: $(box_ip) != $IP"
-for svc in docker caddy postgresql runova; do
+for svc in "${SERVICES[@]}"; do
 	[[ $(in_box systemctl is-active "$svc") == active ]] || fail "$svc tidak aktif setelah reboot"
 done
 for _ in $(seq 120); do

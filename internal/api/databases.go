@@ -77,9 +77,10 @@ func (s *server) listDatabases(w http.ResponseWriter, r *http.Request) {
 		Used           int          `json:"used"`
 		Limit          int          `json:"limit"`
 		PGDown         bool         `json:"pg_down"`
+		PGHostDisabled bool         `json:"pg_host_disabled,omitempty"`
 		CreateDisabled bool         `json:"create_disabled"`
 		Engines        []dbs.Engine `json:"engines"`
-	}{list, len(list), u.Quota.Databases, pgDown, settings.PostgreSQLCreateDisabled, s.dbs.AvailableEngines(settings, pgDown)})
+	}{list, len(list), u.Quota.Databases, pgDown, s.dbs.PG == nil, settings.PostgreSQLCreateDisabled, s.dbs.AvailableEngines(settings, pgDown)})
 }
 
 func (s *server) createDatabase(w http.ResponseWriter, r *http.Request) {

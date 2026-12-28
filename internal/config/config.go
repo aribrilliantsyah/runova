@@ -3,6 +3,7 @@ package config
 
 import (
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -18,7 +19,8 @@ type Config struct {
 	// PGDSN is the admin connection to PostgreSQL.
 	PGDSN string
 	// PGHBAPath is the pg_hba.d file Runova writes.
-	PGHBAPath string
+	PGHBAPath          string
+	PostgresDockerOnly bool
 	// FakeBackends replaces Docker, Caddy and PostgreSQL with in-memory fakes (development and UI tests only).
 	FakeBackends bool
 	// DevChmod opens app data folders with chmod 0777 instead of chown, for a development process
@@ -43,21 +45,46 @@ func Load(getenv func(string) string) Config {
 		}
 		return def
 	}
-	return Config{
-		Listen:        get("RUNOVA_LISTEN", "127.0.0.1:7070"),
-		DataDir:       get("RUNOVA_DATA", "/var/lib/runova"),
-		SecretKeyPath: get("RUNOVA_SECRET_KEY", "/etc/runova/secret.key"),
-		DockerHost:    get("RUNOVA_DOCKER_HOST", ""),
-		CaddyAdmin:    get("RUNOVA_CADDY_ADMIN", "http://127.0.0.1:2019"),
-		PGDSN:         get("RUNOVA_PG_DSN", "host=/var/run/postgresql user=runova dbname=postgres"),
-		PGHBAPath:     get("RUNOVA_PG_HBA", "/etc/postgresql/18/main/pg_hba.d/runova.conf"),
-		FakeBackends:  getenv("RUNOVA_FAKE_BACKENDS") == "1",
-		DevChmod:      getenv("RUNOVA_DEV_CHMOD") == "1",
-		DevSeed:       getenv("RUNOVA_DEV_SEED") == "1",
-		GitHub:        get("RUNOVA_GITHUB", "https://github.com"),
-		Repo:          get("RUNOVA_REPO", "aribrilliantsyah/runova"),
-		TelegramAPI:   get("RUNOVA_TELEGRAM_API", "https://api.telegram.org"),
+	dataDir := get("RUNOVA_DATA", "/var/lib/runova")
+	dockerOnly := getenv("RUNOVA_POSTGRES_MODE") == "docker"
+	if getenv("RUNOVA_POSTGRES_MODE") == "" {
+		_, err := os.Stat(filepath.Join(dataDir, ".postgres-docker-ready"))
+		dockerOnly = err == nil
 	}
+	pgHBA := getenv("RUNOVA_PG_HBA")
+	if pgHBA == "" {
+		pgHBA = defaultPGHBA("/etc/postgresql")
+	}
+	return Config{
+		Listen:             get("RUNOVA_LISTEN", "127.0.0.1:7070"),
+		DataDir:            dataDir,
+		PostgresDockerOnly: dockerOnly,
+		SecretKeyPath:      get("RUNOVA_SECRET_KEY", "/etc/runova/secret.key"),
+		DockerHost:         get("RUNOVA_DOCKER_HOST", ""),
+		CaddyAdmin:         get("RUNOVA_CADDY_ADMIN", "http://127.0.0.1:2019"),
+		PGDSN:              get("RUNOVA_PG_DSN", "host=/var/run/postgresql user=runova dbname=postgres"),
+		PGHBAPath:          pgHBA,
+		FakeBackends:       getenv("RUNOVA_FAKE_BACKENDS") == "1",
+		DevChmod:           getenv("RUNOVA_DEV_CHMOD") == "1",
+		DevSeed:            getenv("RUNOVA_DEV_SEED") == "1",
+		GitHub:             get("RUNOVA_GITHUB", "https://github.com"),
+		Repo:               get("RUNOVA_REPO", "aribrilliantsyah/runova"),
+		TelegramAPI:        get("RUNOVA_TELEGRAM_API", "https://api.telegram.org"),
+	}
+}
+
+// defaultPGHBA also covers CLI commands invoked without the service environment.
+// Prefer the historical 18 path when both clusters are present.
+func defaultPGHBA(root string) string {
+	current := filepath.Join(root, "18", "main", "pg_hba.d", "runova.conf")
+	if _, err := os.Stat(current); err == nil {
+		return current
+	}
+	noble := filepath.Join(root, "16", "main", "pg_hba.d", "runova.conf")
+	if _, err := os.Stat(noble); err == nil {
+		return noble
+	}
+	return current
 }
 
 func (c Config) DBPath() string { return filepath.Join(c.DataDir, "runova.db") }

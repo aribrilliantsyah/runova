@@ -38,6 +38,7 @@ const usage = `Usage: runova <command>
   mcp create <user> <name>       issue a read-only MCP key valid for 90 days
   mcp list <user>                list active MCP connections
   mcp revoke <user> <name>       revoke an MCP key
+  db update-postgres             apply the latest PostgreSQL Docker patch (brief downtime)
   db version                     print the database schema version and the newest one this binary knows
   update [--version X.Y.Z] [--check] [--yes]
                                  update Runova to the latest release (needs sudo; --check only checks)
@@ -189,7 +190,9 @@ func serve(cfg config.Config, stderr io.Writer) int {
 	go svc.WatchDomains(ctx)
 	go svc.WatchDisk(ctx)
 	go cleanupLoop(ctx, st, svc, cfg.DataDir)
-	go dbSvc.RunSchedule(ctx)
+	if dbSvc.PG != nil {
+		go dbSvc.RunSchedule(ctx)
+	}
 	dbxSvc := &dbx.Service{Engine: engine, DBs: dbSvc}
 	if cfg.FakeBackends {
 		if dbxSvc.Address, err = fakeDBX(ctx); err != nil {
@@ -212,7 +215,7 @@ func serve(cfg config.Config, stderr io.Writer) int {
 
 	var deploys sync.WaitGroup
 	var copyDBToDocker func(context.Context, store.Database) (string, error)
-	if !cfg.FakeBackends {
+	if !cfg.FakeBackends && !cfg.PostgresDockerOnly {
 		copyDBToDocker = func(ctx context.Context, db store.Database) (string, error) {
 			return dbSvc.DockerCopy(ctx, cfg.DockerHost, db)
 		}

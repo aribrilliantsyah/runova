@@ -2,7 +2,6 @@ package dbs
 
 import (
 	"context"
-	"log/slog"
 
 	"runova/internal/pg"
 	"runova/internal/store"
@@ -39,14 +38,7 @@ func (s *Service) ListAll(ctx context.Context) ([]AdminDBView, error) {
 		owner := byID[d.UserID]
 		pu, ok := cache[owner.ID]
 		if !ok {
-			pu = perUser{live: map[string]pg.DBInfo{}, apps: map[int64][]string{}}
-			if infos, err := s.PG.Databases(ctx, owner.Username); err == nil {
-				for _, i := range infos {
-					pu.live[i.Name] = i
-				}
-			} else {
-				slog.Warn("list postgres databases", "user", owner.Username, "err", err)
-			}
+			pu = perUser{live: s.hostDatabaseStats(ctx, owner.Username), apps: map[int64][]string{}}
 			links, err := s.Store.DatabaseApps(ctx, owner.ID)
 			if err != nil {
 				return nil, err

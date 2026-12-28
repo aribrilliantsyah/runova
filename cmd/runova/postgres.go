@@ -19,6 +19,9 @@ const pgStartupWait = 10 * time.Second
 // only a DSN that cannot be parsed is an error. When PostgreSQL answers, the
 // roles of all users are reconciled and pg_hba.d is written.
 func openDatabases(ctx context.Context, cfg config.Config, st *store.Store, box *secret.Box) (*dbs.Service, func(), error) {
+	if cfg.PostgresDockerOnly {
+		return &dbs.Service{Store: st, Box: box, BackupDir: cfg.BackupDir()}, func() {}, nil
+	}
 	admin, err := pg.Open(ctx, cfg.PGDSN)
 	if err != nil {
 		return nil, nil, err

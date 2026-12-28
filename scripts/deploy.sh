@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2029 # the remote command is built on this side on purpose (quoted with %q)
-# Builds a release and installs (or updates) Runova on an Ubuntu 26.04 server over SSH.
+# Builds a release and installs (or updates) Runova on an Ubuntu 24.04 or 26.04 server over SSH.
 #
 #   scripts/deploy.sh [options] user@host [install.sh options...]
 #
@@ -191,8 +191,8 @@ os_arch=$(field ARCH)
 remote_uid=$(field UID)
 sudo_mode=$(field SUDO)
 
-if [[ $os_id != ubuntu || $os_version != 26.04 ]]; then
-	die "The server runs ${os_id:-an unknown OS} ${os_version}, but Runova only supports Ubuntu Server 26.04. Reinstall the server with Ubuntu Server 26.04 LTS."
+if [[ $os_id != ubuntu || ( $os_version != 24.04 && $os_version != 26.04 ) ]]; then
+	die "The server runs ${os_id:-an unknown OS} ${os_version}. Runova supports Ubuntu Server 24.04 and 26.04 LTS."
 fi
 if [[ $os_arch != x86_64 ]]; then
 	die "The server architecture is $os_arch, but Runova only supports amd64 (x86_64). Use an amd64 server."

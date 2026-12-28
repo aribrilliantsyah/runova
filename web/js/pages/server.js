@@ -317,7 +317,7 @@ export function renderServer(root, { section = "" } = {}) {
       h("div", { class: "bd" },
         setup.error ? h("p", { class: "err", role: "alert" }, setup.error) : null,
         h("div", { class: "rt engine-catalog" },
-          item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
+          engineState.pg_host_disabled ? null : item(pgLogo(), "PostgreSQL host", "Database terkelola", toggle),
           engines.map(engine => item(databaseLogo(engine.id), engine.name, engine.image.replace("docker.io/library/", ""), action(engine))),
         )));
   }

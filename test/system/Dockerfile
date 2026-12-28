@@ -1,6 +1,7 @@
-# A plain Ubuntu 26.04 with systemd as PID 1, sshd, and a sudo user: the
+# A plain Ubuntu LTS with systemd as PID 1, sshd, and a sudo user: the
 # "fresh server" that test/system/run.sh installs Runova on.
-FROM ubuntu:26.04
+ARG UBUNTU_VERSION=26.04
+FROM ubuntu:${UBUNTU_VERSION}
 
 ENV DEBIAN_FRONTEND=noninteractive
 # The image blocks service starts during apt (policy-rc.d); a real server does not.

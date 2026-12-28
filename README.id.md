@@ -108,7 +108,7 @@ Di HP, panel berpindah ke navigasi bawah:
 
 **Yang dibutuhkan:**
 
-- Server dengan **Ubuntu Server 26.04 LTS** (64-bit, `amd64`) yang belum dipasangi Docker, Caddy, atau PostgreSQL. Minimal 2 core CPU, RAM 4 GB, dan disk 40 GB.
+- Server dengan **Ubuntu Server 24.04 atau 26.04 LTS** (64-bit, `amd64`) yang belum dipasangi Docker, Caddy, atau PostgreSQL. Minimal 2 core CPU, RAM 4 GB, dan disk 40 GB.
 - User yang bisa menjalankan `sudo`, dan akses internet dari server.
 - *Opsional:* nama domain, bila ingin panel di `https://panel.perusahaan.co.id`. Tanpa domain, panel terbuka di `https://<IP server>:8443`.
 
@@ -125,7 +125,7 @@ Di HP, panel berpindah ke navigasi bawah:
    curl -fsSL https://github.com/aribrilliantsyah/runova/releases/latest/download/get.sh | sudo bash -s -- --domain panel.contoh.id
    ```
 
-3. Installer menampilkan apa yang akan dilakukan dan bertanya **Continue? [y/N]**. Ketik `y`. Pemasangan pertama butuh beberapa menit karena memasang Docker, Caddy, dan PostgreSQL dari repositori resmi Ubuntu.
+3. Installer menampilkan apa yang akan dilakukan dan bertanya **Continue? [y/N]**. Ketik `y`. Pemasangan pertama butuh beberapa menit untuk memasang Docker dan Caddy, serta menyiapkan PostgreSQL. Tambahkan `--postgres-docker` untuk langsung memakai PostgreSQL Docker.
 4. Di akhir, installer mencetak alamat panel, username `admin`, dan **password yang hanya tampil sekali**. Salin.
 5. Buka alamat itu di browser dan masuk. Pada opsi alamat IP, browser menampilkan peringatan sertifikat karena server membuat sertifikatnya sendiri; lanjutkan saja.
 6. Ganti password admin lewat menu akun, buka **Server** dan isi IP publik server, lalu buat pengguna pertama di **Pengguna**.

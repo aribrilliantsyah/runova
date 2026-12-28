@@ -58,7 +58,7 @@ Every application has a **workspace**, shown in the panel as `<app>/` (for examp
 
 ## Database
 
-Runova installs **PostgreSQL 18** on the same server (official Ubuntu 26.04 package).
+Runova installs host PostgreSQL from apt. Ubuntu 24.04 uses PostgreSQL 16, and 26.04 uses PostgreSQL 18. PostgreSQL Docker is available as a separate application database engine.
 
 - Each user receives **one PostgreSQL account** upon admin registration, for example `budi`.
 - Users create their own databases in the panel, with names prefixed by their username (`budi_billing`, `budi_auth`). The count is capped by admin quotas, defaulting to **3 per user**.
@@ -71,7 +71,7 @@ Runova installs **PostgreSQL 18** on the same server (official Ubuntu 26.04 pack
 
 | Component | Choice |
 |---|---|
-| Target server | Ubuntu Server 26.04 LTS, `linux/amd64` |
+| Target server | Ubuntu Server 24.04 and 26.04 LTS, `linux/amd64` |
 | Runova | Single Go binary, embedded frontend |
 | App isolation | Docker, one container per application, memory limit, shared CPU with equal weight |
 | Domains & HTTPS | Caddy, automated certificates |
